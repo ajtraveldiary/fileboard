@@ -1,0 +1,173 @@
+# FileBoard — Phase-wise Build Plan
+
+A web app for Kerala Government employees and office clerks to generate official
+proceedings and application forms in the standard format. The user fills only the
+variable details; the app produces a ready-to-sign PDF and an editable Word file.
+
+## Decisions so far
+
+| Topic | Decision |
+| --- | --- |
+| Accounts | No login at first. Everything is saved in the browser (IndexedDB). Login and cloud save come in a later phase. |
+| Output | PDF + Word (.docx) |
+| Language | Each document has an English and a Malayalam version; the user picks per document. App UI stays in English. |
+| First document | Annual Increment sanction proceedings — one or many employees in one order |
+| Pay calculation | Automatic: user picks scale + present pay, app gives new pay and next increment date (user can still override) |
+| Format source | Drafted by us following KSR, KFC, KTC, the Manual of Office Procedure (MOP) and the pay revision orders and circulars |
+| Users | Office clerks (proceedings for many employees) and individual employees (their own applications) equally |
+| Hosting | Cloudflare **Workers** with static assets (paid plan) — see note below |
+| Stack | Existing repo: Vite + React 19 + TypeScript + Tailwind v4 + shadcn (Base UI) + ReUI |
+
+### Pages or Workers?
+
+Workers. Cloudflare now points new projects to Workers with static assets; Pages
+still works but new features land in Workers first. Workers serves the built app
+the same way Pages would, and later, in the same project, gives us:
+
+- **D1** (database) and auth for accounts (Phase 6)
+- **Browser Rendering** (included in the paid plan) for one-click server-made PDFs, if we want them
+- R2 for stored documents, Cron for reminders
+
+### Malayalam PDFs (technical note)
+
+Malayalam needs complex text shaping (conjuncts, vowel signs). Browser-side PDF
+libraries (jsPDF, pdf-lib, react-pdf) don't shape Malayalam correctly and produce
+broken letters. So:
+
+- **PDF:** render the document as an exact A4 HTML page and print it to PDF. The
+  browser shapes Malayalam perfectly. Phase 1 uses the browser's "Save as PDF";
+  if we want a single "Download PDF" button later, the same HTML goes through
+  Cloudflare Browser Rendering on the Worker.
+- **Word:** built with the `docx` library. Word/LibreOffice does its own shaping,
+  so Malayalam is fine. Font: a Unicode Malayalam font (e.g. Noto Sans/Serif
+  Malayalam, Manjari or Rachana), named in the file.
+
+### Core design idea: one document model, two outputs
+
+Each proceeding or form is defined once:
+
+1. **Field schema** (zod) — what the user fills, with validation
+2. **Rules/calculations** — e.g. increment: new pay, next increment date
+3. **Template** — English and Malayalam text, written as a small block tree
+   (heading, paragraph, "Read" list, table, signature, copy-to list)
+
+The same block tree is rendered to the on-screen A4 preview / PDF **and** to
+.docx. Adding a new document later = adding one definition folder, without touching
+the rest of the app.
+
+---
+
+## Phase 0 — Foundations (no documents yet)
+
+Goal: a clean shell we can build on.
+
+- App layout: sidebar/topbar, home page listing document types (only "Annual Increment" active)
+- Routing (React Router)
+- Local storage layer: IndexedDB via Dexie (office profile, employees, saved documents)
+- Malayalam + English fonts loaded; A4 print stylesheet (margins, page breaks)
+- Deploy pipeline: `wrangler` config, Workers static assets, deploy to a preview URL
+- Basic tests set up (Vitest) — needed for the pay calculations
+
+**Done when:** the empty app is live on a Cloudflare URL and saves/loads a test record.
+
+## Phase 1 — Strong basic app: Annual Increment Proceedings
+
+Built in small steps, each one usable on its own.
+
+### 1.1 Office profile
+Saved once, reused in every order (EN + ML):
+office name, address, issuing officer name & designation, file/order number pattern,
+place, default "Copy to" list (Treasury/STO, employee, PF, office copy, etc.).
+
+### 1.2 Pay scale data + calculation engine
+- Enter the current Kerala pay revision master scale and the list of scales
+  (11th Pay Revision, effective 01.07.2019 — **to be confirmed: whether any newer
+  pay revision order is in force**)
+- Engine: given scale + present basic pay → next stage (new pay); given last
+  increment date → next increment date
+- Handle: pay at maximum of scale (stagnation increment rules), LWA / non-qualifying
+  periods postponing the increment date, probation/test conditions that bar an
+  increment (flag + manual decision)
+- Unit tests for every rule, cross-checked against the official GO tables
+
+### 1.3 Employee list (optional helper)
+Save employees (PEN, name, designation, scale, present pay, increment date) so a
+clerk can pick them instead of retyping each month.
+
+### 1.4 Increment proceedings form
+- Order details: order/file number, date, subject, "Read" references, language (EN/ML)
+- Add one or many employees (pick from list or type): PEN, name, designation, scale,
+  present pay, increment date, non-qualifying days → app fills new pay and next
+  increment date; user can override any value
+- Validation (PEN format, dates, pay is a valid stage of the scale)
+
+### 1.5 Live A4 preview
+Side-by-side preview in the official format (MOP style):
+office heading → "Proceedings of the …" → Present → Sub → Read → Order No./date →
+preamble → ORDER with employee table → signature block → To / Copy to.
+
+### 1.6 Export
+- PDF (print-to-PDF of the exact preview)
+- Word (.docx) built from the same block tree
+
+### 1.7 Saved documents
+History of generated orders, open/edit/duplicate ("same as last month, change employees").
+
+**Done when:** a clerk can, in under 2 minutes, make a correct multi-employee increment
+order in English or Malayalam and download PDF + Word.
+
+## Phase 2 — Tune the increment proceeding
+
+- Real-world review: you and a few clerks use it on real cases; fix wording,
+  layout, spacing, numbering
+- Edge cases from real use (promotion in between, re-fixation, option cases, part-time,
+  stagnation, increments falling during leave)
+- Mobile/tablet layout, keyboard flow, empty/error states
+- Performance + accessibility pass
+
+**Done when:** you are happy to hand it to other offices.
+
+## Phase 3 — Template system ready for many documents
+
+- Turn what we learned into a clean "document definition" kit
+- Document catalogue page (search, categories: Proceedings / Applications / Forms)
+- Shared parts: Read-references list, signature block, copy-to list, employee picker,
+  date/period helpers, number-to-words (EN + ML)
+
+## Phase 4 — Add documents one by one
+
+Each is its own small release (build → test with real cases → tune → next).
+Suggested order:
+
+1. Leave Sanction Order (EL / HPL / commuted leave / LWA)
+2. Earned Leave Surrender sanction
+3. Probation Declaration
+4. Employee application forms (leave application, EL surrender application, etc.)
+5. Further proceedings and forms as you choose
+
+## Phase 5 — Polish for wider use
+
+- One-click PDF via Cloudflare Browser Rendering (if wanted)
+- Import/export of local data (backup file) — protects users before accounts exist
+- Help text with rule references inside the forms
+
+## Phase 6 — Accounts and cloud save
+
+- Sign-in (email/Google), office workspaces shared by several clerks
+- D1 database, sync from local data, document history across devices
+- Privacy: employee data (PEN, pay) handled carefully; clear data policy
+
+## Phase 7 — SaaS
+
+- Plans (free tier + paid), payments (e.g. Razorpay), usage limits
+- Admin panel, analytics, support channel
+
+---
+
+## Open items to confirm before Phase 1.2
+
+- Which pay revision is currently in force for the scale tables, and the exact GO
+  numbers to cite in the "Read" section
+- Whether increment orders in your department cite any standing circulars by default
+- Malayalam terminology preferences (e.g. ഉത്തരവ് / നടപടിക്രമം wording) — I'll draft,
+  you correct

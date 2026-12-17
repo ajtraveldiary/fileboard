@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "fileboard",
+  "compatibility_date": "2026-12-10",
+  // Static assets only for now: Cloudflare serves the Vite build from dist/.
+  // Unknown paths return index.html so React Router handles them.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "preview_urls": true
+}
