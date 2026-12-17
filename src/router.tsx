@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router"
 
 import { AppLayout, type RouteHandle } from "@/components/app-layout"
 import { DocumentPage } from "@/components/pages/document-page"
+import { EmployeesPage } from "@/components/pages/employees-page"
 import { HomePage } from "@/components/pages/home-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { OfficeProfilePage } from "@/components/pages/office-profile-page"
@@ -32,6 +33,11 @@ export const router = createBrowserRouter([
         path: "office",
         element: <OfficeProfilePage />,
         handle: { crumb: "Office profile" } satisfies RouteHandle,
+      },
+      {
+        path: "employees",
+        element: <EmployeesPage />,
+        handle: { crumb: "Employees" } satisfies RouteHandle,
       },
       {
         path: "pay-calculator",

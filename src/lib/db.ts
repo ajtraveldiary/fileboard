@@ -39,9 +39,15 @@ export interface OfficeProfile {
 /** An employee saved so a clerk can pick them instead of retyping. */
 export interface Employee {
   id: string
+  /** Permanent Employee Number (SPARK), digits only. */
   pen: string
-  name: string
-  designation: string
+  name: BilingualText
+  designation: BilingualText
+  /** Scale code of the current pay revision, e.g. "S7". */
+  scaleCode: string
+  presentPay: number
+  /** ISO date the last increment was drawn from, or of joining or promotion. */
+  lastIncrementDate: string
   createdAt: number
   updatedAt: number
 }
@@ -92,5 +98,26 @@ db.version(2)
         profile.defaultOfficerId = filled ? officer.id : ""
         delete profile.officerName
         delete profile.officerDesignation
+      })
+  )
+
+// v3: employees got English and Malayalam name and designation, and pay
+// details. Name is no longer indexed: an object cannot be an index key.
+db.version(3)
+  .stores({ ...stores, employees: "id, pen" })
+  .upgrade((tx) =>
+    tx
+      .table("employees")
+      .toCollection()
+      .modify((employee) => {
+        const bilingual = (value: unknown): BilingualText =>
+          typeof value === "string"
+            ? { en: value, ml: "" }
+            : (value as BilingualText)
+        employee.name = bilingual(employee.name ?? "")
+        employee.designation = bilingual(employee.designation ?? "")
+        employee.scaleCode ??= ""
+        employee.presentPay ??= 0
+        employee.lastIncrementDate ??= ""
       })
   )

@@ -5,6 +5,7 @@ import {
   FileStack,
   LayoutGrid,
   Settings,
+  Users,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Link, useMatch } from "react-router"
@@ -76,6 +77,7 @@ export function AppSidebar() {
             <SidebarMenu>
               <NavItem to="/" label="Documents" icon={LayoutGrid} />
               <NavItem to="/saved" label="Saved documents" icon={Archive} />
+              <NavItem to="/employees" label="Employees" icon={Users} />
               <NavItem to="/office" label="Office profile" icon={Building2} />
               <NavItem
                 to="/pay-calculator"

@@ -32,3 +32,35 @@ describe("database upgrade to v2", () => {
     expect(profile).not.toHaveProperty("officerName")
   })
 })
+
+describe("database upgrade to v3", () => {
+  it("gives employees English and Malayalam names and pay fields", async () => {
+    db.close()
+    await Dexie.delete("fileboard")
+
+    const v2 = new Dexie("fileboard")
+    v2.version(2).stores({
+      officeProfile: "id",
+      employees: "id, pen, name",
+      documents: "id, type, updatedAt",
+    })
+    await v2.table("employees").put({
+      id: "e1",
+      pen: "123456",
+      name: "Anitha K. R.",
+      designation: "Junior Health Inspector",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    v2.close()
+
+    await db.open()
+    const employee = await db.employees.get("e1")
+
+    expect(employee?.name).toEqual({ en: "Anitha K. R.", ml: "" })
+    expect(employee?.designation.en).toBe("Junior Health Inspector")
+    expect(employee?.scaleCode).toBe("")
+    expect(employee?.presentPay).toBe(0)
+    expect(await db.employees.where("pen").equals("123456").count()).toBe(1)
+  })
+})
