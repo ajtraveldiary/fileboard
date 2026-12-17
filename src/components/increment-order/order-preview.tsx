@@ -9,10 +9,7 @@ import {
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
-import type { OfficeProfile } from "@/lib/db"
-import { countMissing } from "@/lib/doc-blocks"
-import type { IncrementOrderForm } from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
+import { countMissing, type DocModel } from "@/lib/doc-blocks"
 
 /** Width of an A4 sheet in CSS pixels (210 mm at 96 dpi). */
 const a4Width = (210 / 25.4) * 96
@@ -37,14 +34,7 @@ function useFitScale() {
 }
 
 /** The order on A4 paper, redrawn as the form changes. */
-export function OrderPreview({
-  form,
-  profile,
-}: {
-  form: IncrementOrderForm
-  profile: OfficeProfile | null
-}) {
-  const model = incrementOrderDocument(form, profile)
+export function OrderPreview({ model }: { model: DocModel }) {
   const gaps = countMissing(model)
   const { ref, scale } = useFitScale()
 

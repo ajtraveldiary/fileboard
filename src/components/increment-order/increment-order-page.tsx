@@ -3,6 +3,8 @@ import { CircleAlert, CircleCheck, Eye, EyeOff, Save } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { useBlocker, useLocation, useNavigate, useParams } from "react-router"
 
+import { DocView } from "@/components/doc-view"
+import { ExportMenu } from "@/components/export-menu"
 import { OrderDetails } from "@/components/increment-order/order-details"
 import { OrderEmployees } from "@/components/increment-order/order-employees"
 import { OrderPreview } from "@/components/increment-order/order-preview"
@@ -23,16 +25,19 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import type { DocumentLanguage, Employee, OfficeProfile } from "@/lib/db"
 import { listEmployees } from "@/lib/employees"
+import { exportFileName } from "@/lib/export-document"
 import {
   countErrors,
   incrementOrderType,
   newIncrementOrder,
+  orderFileNumber,
   saveIncrementOrder,
   switchLanguage,
   toIncrementOrderForm,
   validateOrder,
   type IncrementOrderForm,
 } from "@/lib/increment-order"
+import { incrementOrderDocument } from "@/lib/increment-order-document"
 import { getOfficeProfile } from "@/lib/office-profile"
 import { getDocument } from "@/lib/storage"
 import { cn } from "@/lib/utils"
@@ -47,6 +52,17 @@ function savedNotice(updatedEmployees: number) {
   const who =
     updatedEmployees === 1 ? "1 employee" : `${updatedEmployees} employees`
   return `Order saved. Details of ${who} updated in the employee list.`
+}
+
+/** "Annual increment order A1-12-2026-DMO", the name of the PDF and Word files. */
+function orderExportName(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+) {
+  const number = form.fileNo.trim()
+    ? orderFileNumber(form, profile) || form.fileNo
+    : ""
+  return exportFileName("Annual increment order", number)
 }
 
 function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
@@ -103,6 +119,7 @@ function OrderEditor({
   const errors = validateOrder(form, profile)
   const problems = countErrors(errors)
   const dirty = JSON.stringify(form) !== savedJson
+  const model = incrementOrderDocument(form, profile)
 
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -169,6 +186,10 @@ function OrderEditor({
         actions={
           <div className="flex items-center gap-3">
             {dirty && <Badge variant="warning-light">Unsaved changes</Badge>}
+            <ExportMenu
+              model={model}
+              fileName={orderExportName(form, profile)}
+            />
             <Button
               variant="outline"
               onClick={() => setShowPreview((shown) => !shown)}
@@ -194,7 +215,7 @@ function OrderEditor({
           the form and stays in view; otherwise it comes after the form. */}
       <div
         className={cn(
-          "grid grid-cols-1 items-start gap-6",
+          "grid grid-cols-1 items-start gap-6 print:hidden",
           showPreview && "2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
         )}
       >
@@ -218,7 +239,7 @@ function OrderEditor({
               <CircleCheck />
               <AlertTitle>{notice}</AlertTitle>
               <AlertDescription>
-                PDF and Word download come in the next update.
+                Use Download for the PDF or the Word file.
               </AlertDescription>
             </Alert>
           )}
@@ -242,9 +263,14 @@ function OrderEditor({
         </div>
         {showPreview && (
           <div className="mx-auto w-full max-w-[210mm] 2xl:sticky 2xl:top-6 2xl:max-w-none">
-            <OrderPreview form={form} profile={profile} />
+            <OrderPreview model={model} />
           </div>
         )}
+      </div>
+
+      {/* What "Download → PDF" (or Ctrl+P) prints: the order alone. */}
+      <div className="hidden print:block">
+        <DocView model={model} />
       </div>
 
       <LeaveDialog blocker={blocker} />

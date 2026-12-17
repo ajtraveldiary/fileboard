@@ -1,0 +1,326 @@
+/**
+ * Draws a document's blocks as a Word file (.docx), laid out like the A4
+ * preview: the same margins, font sizes, line spacing and table.
+ *
+ * Word shapes Malayalam itself, so the Malayalam text is set in a Unicode
+ * Malayalam font (Word falls back to one the computer has if it is missing).
+ */
+
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  HighlightColor,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableLayoutType,
+  TableRow,
+  TabStopType,
+  TextRun,
+  WidthType,
+  type IParagraphOptions,
+  type ParagraphChild,
+} from "docx"
+
+import type { Align, DocBlock, DocModel, InlineText } from "@/lib/doc-blocks"
+
+/** Twips (1/1440 inch) in `mm` millimetres. */
+export function mm(value: number) {
+  return Math.round((value * 1440) / 25.4)
+}
+
+/** Fonts: Latin letters and figures, and Malayalam (a "complex script"). */
+const fonts = { latin: "Times New Roman", malayalam: "Noto Serif Malayalam" }
+
+/** Page margins, as in the preview and `@page` in index.css. */
+const margin = { top: 20, right: 20, bottom: 20, left: 30 }
+/** Width of the text between the margins. */
+const textWidth = mm(210 - margin.left - margin.right)
+
+/** Body text: 12 pt (Word counts half-points), lines 1.5 apart. */
+const bodySize = 24
+const lineSpacing = 360
+/** One line of space above a block in the preview (1.5 em of 12 pt). */
+const lineSpace = 360
+
+/** Table text: 10 pt, header 9 pt, lines close together. */
+const cellSize = 20
+const headerSize = 18
+const cellLineSpacing = 264
+
+const alignment = {
+  left: AlignmentType.LEFT,
+  center: AlignmentType.CENTER,
+  right: AlignmentType.RIGHT,
+  justify: AlignmentType.JUSTIFIED,
+} as const
+
+interface RunStyle {
+  bold?: boolean
+  underline?: boolean
+  size?: number
+}
+
+function runs(content: InlineText, style: RunStyle = {}): ParagraphChild[] {
+  return content.map((part) => {
+    const text = typeof part === "string" ? part : part.text
+    const gap = typeof part !== "string" && part.missing
+    const bold = style.bold || (typeof part !== "string" && part.bold)
+    return new TextRun({
+      text,
+      bold: bold && !gap ? true : undefined,
+      underline: style.underline ? {} : undefined,
+      size: style.size,
+      // A gap stays easy to find in Word, so it can be filled in there.
+      italics: gap || undefined,
+      highlight: gap ? HighlightColor.YELLOW : undefined,
+    })
+  })
+}
+
+function before(lines = 0) {
+  return lines ? lines * lineSpace : 0
+}
+
+/** A label, a tab, then text that hangs beside the label. */
+function hanging(
+  label: ParagraphChild[],
+  text: ParagraphChild[],
+  indent: number,
+  options: IParagraphOptions = {}
+) {
+  return new Paragraph({
+    ...options,
+    indent: { left: indent, hanging: indent },
+    tabStops: [{ type: TabStopType.LEFT, position: indent }],
+    children: [...label, new TextRun({ text: "\t" }), ...text],
+  })
+}
+
+const thinLine = { style: BorderStyle.SINGLE, size: 4, color: "000000" }
+
+function table(block: Extract<DocBlock, { type: "table" }>) {
+  const given = block.columns.map((column) => column.width ?? 0)
+  const unset = block.columns.length - given.filter(Boolean).length
+  const rest = Math.max(0, 100 - given.reduce((sum, width) => sum + width, 0))
+  const widths = given.map((width) =>
+    Math.round(((width || rest / Math.max(unset, 1)) / 100) * textWidth)
+  )
+
+  const cell = (
+    lines: InlineText[],
+    index: number,
+    style: RunStyle,
+    align?: Align
+  ) =>
+    new TableCell({
+      width: { size: widths[index], type: WidthType.DXA },
+      margins: { top: 20, bottom: 20, left: mm(1), right: mm(1) },
+      children: (lines.length ? lines : [[]]).map(
+        (line) =>
+          new Paragraph({
+            alignment: alignment[align ?? "left"],
+            spacing: { line: cellLineSpacing },
+            children: runs(line, style),
+          })
+      ),
+    })
+
+  return new Table({
+    width: { size: textWidth, type: WidthType.DXA },
+    columnWidths: widths,
+    layout: TableLayoutType.FIXED,
+    borders: {
+      top: thinLine,
+      bottom: thinLine,
+      left: thinLine,
+      right: thinLine,
+      insideHorizontal: thinLine,
+      insideVertical: thinLine,
+    },
+    rows: [
+      new TableRow({
+        tableHeader: true,
+        cantSplit: true,
+        children: block.columns.map((column, index) =>
+          cell(
+            [[column.header]],
+            index,
+            { bold: true, size: headerSize },
+            column.align
+          )
+        ),
+      }),
+      ...block.rows.map(
+        (row) =>
+          new TableRow({
+            cantSplit: true,
+            children: row.map((lines, index) =>
+              cell(lines, index, { size: cellSize }, block.columns[index].align)
+            ),
+          })
+      ),
+    ],
+  })
+}
+
+/** A short spacer before a table, which has no space-above of its own. */
+function spacer(lines: number) {
+  return new Paragraph({
+    spacing: { line: lineSpace * lines, lineRule: "exact" },
+    children: [],
+  })
+}
+
+function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
+  const spacing = { before: before(block.spaceBefore) }
+
+  switch (block.type) {
+    case "paragraph":
+      return [
+        new Paragraph({
+          alignment: alignment[block.align ?? "left"],
+          spacing,
+          indent: block.indentFirstLine ? { firstLine: mm(12) } : undefined,
+          children: runs(block.content, {
+            bold: block.bold,
+            underline: block.underline,
+          }),
+        }),
+      ]
+
+    case "labelled": {
+      const label = mm(18)
+      if (block.items.length === 1) {
+        return [
+          hanging([new TextRun(block.label)], runs(block.items[0]), label, {
+            spacing,
+          }),
+        ]
+      }
+      const number = label + mm(7)
+      return block.items.map(
+        (item, index) =>
+          new Paragraph({
+            spacing: index === 0 ? spacing : undefined,
+            indent: { left: number, hanging: number },
+            tabStops: [
+              { type: TabStopType.LEFT, position: label },
+              { type: TabStopType.LEFT, position: number },
+            ],
+            children: [
+              new TextRun(index === 0 ? `${block.label}\t` : "\t"),
+              new TextRun(`${index + 1}.\t`),
+              ...runs(item),
+            ],
+          })
+      )
+    }
+
+    case "split-line":
+      return [
+        new Paragraph({
+          spacing,
+          tabStops: [{ type: TabStopType.RIGHT, position: textWidth }],
+          children: [
+            ...runs(block.left),
+            new TextRun({ text: "\t" }),
+            ...runs(block.right),
+          ],
+        }),
+      ]
+
+    case "table":
+      return [
+        ...(block.spaceBefore ? [spacer(block.spaceBefore)] : []),
+        table(block),
+      ]
+
+    case "signature":
+      // Kept together, in the right 45% of the line, as in the preview.
+      return block.lines.map(
+        (line, index) =>
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: index === 0 ? spacing : undefined,
+            indent: { left: Math.round(textWidth * 0.55) },
+            keepLines: true,
+            keepNext: index < block.lines.length - 1,
+            children: runs(line),
+          })
+      )
+
+    case "list": {
+      const number = mm(12 + 7)
+      return [
+        new Paragraph({
+          spacing,
+          keepNext: true,
+          children: [new TextRun(block.title)],
+        }),
+        ...block.items.map(
+          (item, index) =>
+            new Paragraph({
+              indent: { left: number, hanging: mm(7) },
+              tabStops: [{ type: TabStopType.LEFT, position: number }],
+              keepLines: true,
+              keepNext: index < block.items.length - 1,
+              children: [new TextRun(`${index + 1}.\t`), ...runs(item)],
+            })
+        ),
+      ]
+    }
+  }
+}
+
+/** The document as a Word file. */
+export function docToDocx(model: DocModel, title = "") {
+  return new Document({
+    title,
+    creator: "FileBoard",
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: {
+              ascii: fonts.latin,
+              hAnsi: fonts.latin,
+              cs: fonts.malayalam,
+            },
+            size: bodySize,
+            language: {
+              value: model.language === "ml" ? "ml-IN" : "en-IN",
+              bidirectional: "ml-IN",
+            },
+          },
+          paragraph: {
+            spacing: { line: lineSpacing, before: 0, after: 0 },
+          },
+        },
+      },
+    },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: mm(210), height: mm(297) },
+            margin: {
+              top: mm(margin.top),
+              right: mm(margin.right),
+              bottom: mm(margin.bottom),
+              left: mm(margin.left),
+            },
+          },
+        },
+        children: model.blocks.flatMap(blockToDocx),
+      },
+    ],
+  })
+}
+
+/** The document as the bytes of a .docx file. */
+export function docxBlob(model: DocModel, title = "") {
+  return Packer.toBlob(docToDocx(model, title))
+}
