@@ -17,7 +17,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type ComponentProps,
   type FormEvent,
   type KeyboardEvent,
@@ -25,6 +24,8 @@ import {
 } from "react"
 
 import { Badge } from "@/components/reui/badge"
+import { SelectControl, type SelectOption } from "@/components/select-field"
+import { TextField } from "@/components/text-field"
 import {
   DataGrid,
   DataGridContainer,
@@ -53,12 +54,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -72,15 +67,7 @@ import {
   PopoverHeader,
   PopoverTitle,
 } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import type { BilingualText, DocumentLanguage } from "@/lib/db"
 import type { FormErrors } from "@/lib/office-profile"
 
@@ -243,34 +230,22 @@ export function DraftSelect({
 }: {
   field: string
   label: string
-  items: { value: string; label: string }[]
+  items: readonly SelectOption[]
   placeholder?: string
 }) {
   const { draft, set } = useDraft<Record<string, unknown>>()
   const error = draft.errors[field]
   return (
     <div className="grid gap-1">
-      <Select
+      <SelectControl
+        size="sm"
+        aria-label={label}
         items={items}
-        value={(draft.form[field] as string) || null}
-        onValueChange={(value) => value && set(field, value)}
-      >
-        <SelectTrigger
-          size="sm"
-          className="w-full"
-          aria-label={label}
-          aria-invalid={!!error}
-        >
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        placeholder={placeholder}
+        value={(draft.form[field] as string) || ""}
+        invalid={!!error}
+        onValueChange={(value) => set(field, value)}
+      />
       <CellError>{error}</CellError>
     </div>
   )
@@ -772,8 +747,14 @@ function EditForm<F>({
           Cancel
         </DialogClose>
         <Button type="submit" disabled={saving}>
-          {saving && <Spinner />}
-          Save changes
+          {saving ? (
+            <>
+              <Spinner data-icon="inline-start" />
+              Saving…
+            </>
+          ) : (
+            "Save changes"
+          )}
         </Button>
       </DialogFooter>
     </form>
@@ -841,50 +822,6 @@ export function DeleteDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** A labelled input (or textarea) of an edit form, with its error. */
-export function TextField({
-  id,
-  label,
-  error,
-  description,
-  multiline,
-  className,
-  ...props
-}: {
-  id: string
-  label: string
-  error?: string
-  description?: ReactNode
-  multiline?: boolean
-} & ComponentProps<typeof Input> &
-  Pick<ComponentProps<typeof Textarea>, "rows">) {
-  return (
-    <Field data-invalid={error ? true : undefined} className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {multiline ? (
-        <Textarea
-          id={id}
-          aria-invalid={!!error}
-          lang={props.lang}
-          rows={props.rows}
-          placeholder={props.placeholder}
-          value={props.value}
-          onChange={(event) =>
-            props.onChange?.(event as unknown as ChangeEvent<HTMLInputElement>)
-          }
-        />
-      ) : (
-        <Input id={id} aria-invalid={!!error} {...props} />
-      )}
-      {error ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        description && <FieldDescription>{description}</FieldDescription>
-      )}
-    </Field>
   )
 }
 

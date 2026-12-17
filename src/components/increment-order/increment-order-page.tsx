@@ -178,8 +178,12 @@ function OrderEditor({
               {showPreview ? "Hide preview" : "Show preview"}
             </Button>
             <Button onClick={save} disabled={saving}>
-              {saving ? <Spinner /> : <Save />}
-              Save order
+              {saving ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Save data-icon="inline-start" />
+              )}
+              {saving ? "Saving…" : "Save order"}
             </Button>
           </div>
         }

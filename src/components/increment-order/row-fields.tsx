@@ -1,9 +1,10 @@
 import { CircleAlert, TriangleAlert } from "lucide-react"
 
 import { NumberInput } from "@/components/number-input"
-import { TextField } from "@/components/record-table"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
+import { SelectField } from "@/components/select-field"
+import { FieldTitle, TextField } from "@/components/text-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -15,13 +16,6 @@ import {
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { formatDate } from "@/lib/dates"
 import type { BilingualText, DocumentLanguage, Gender } from "@/lib/db"
 import { genders } from "@/lib/employees"
@@ -70,7 +64,8 @@ function BilingualRowField({
     <TextField
       key={lang}
       id={`${id}-${lang}`}
-      label={`${label} in ${languageName[lang]}${lang === language ? "" : " (optional)"}`}
+      label={`${label} in ${languageName[lang]}`}
+      required={lang === language}
       lang={lang}
       placeholder={placeholder[lang]}
       value={value[lang]}
@@ -92,7 +87,9 @@ function GenderField({
 }) {
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel id="row-gender-label">Gender</FieldLabel>
+      <FieldLabel id="row-gender-label">
+        <FieldTitle required>Gender</FieldTitle>
+      </FieldLabel>
       <RadioGroup
         aria-labelledby="row-gender-label"
         value={value}
@@ -216,6 +213,7 @@ export function RowFields({
         <TextField
           id="row-pen"
           label="PEN"
+          required
           inputMode="numeric"
           autoComplete="off"
           placeholder="123456"
@@ -254,32 +252,20 @@ export function RowFields({
       <FieldSet className="gap-3">
         <FieldLegend variant="label">Pay</FieldLegend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field data-invalid={errors.scaleCode ? true : undefined}>
-            <FieldLabel htmlFor="row-scale">Scale of pay</FieldLabel>
-            <Select
-              items={scaleItems}
-              value={form.scaleCode || null}
-              onValueChange={(value) => value && set("scaleCode", value)}
-            >
-              <SelectTrigger
-                id="row-scale"
-                className="w-full"
-                aria-invalid={!!errors.scaleCode}
-              >
-                <SelectValue placeholder="Pick the scale" />
-              </SelectTrigger>
-              <SelectContent>
-                {scaleItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.scaleCode && <FieldError>{errors.scaleCode}</FieldError>}
-          </Field>
+          <SelectField
+            id="row-scale"
+            label="Scale of pay"
+            required
+            items={scaleItems}
+            placeholder="Pick the scale"
+            value={form.scaleCode}
+            error={errors.scaleCode}
+            onValueChange={(value) => set("scaleCode", value)}
+          />
           <Field data-invalid={errors.presentPay ? true : undefined}>
-            <FieldLabel htmlFor="row-pay">Present basic pay (Rs)</FieldLabel>
+            <FieldLabel htmlFor="row-pay">
+              <FieldTitle required>Present basic pay (Rs)</FieldTitle>
+            </FieldLabel>
             <NumberInput
               id="row-pay"
               step={100}
@@ -293,6 +279,7 @@ export function RowFields({
           <TextField
             id="row-last-increment"
             label="Last increment"
+            required
             type="date"
             value={form.lastIncrementDate}
             error={errors.lastIncrementDate}
@@ -316,33 +303,20 @@ export function RowFields({
               </FieldDescription>
             )}
           </Field>
-          <Field
-            data-invalid={errors.bar ? true : undefined}
+          <SelectField
+            id="row-bar"
+            label="Anything barring the increment"
             className="sm:col-span-2"
+            triggerClassName="w-full sm:w-80"
+            items={incrementBars}
+            value={form.bar}
+            error={errors.bar}
+            onValueChange={(value) => {
+              if (!value) return
+              set("bar", value)
+              if (value === "none") set("barCleared", false)
+            }}
           >
-            <FieldLabel htmlFor="row-bar">
-              Anything barring the increment
-            </FieldLabel>
-            <Select
-              items={incrementBars}
-              value={form.bar}
-              onValueChange={(value) => {
-                if (!value) return
-                set("bar", value)
-                if (value === "none") set("barCleared", false)
-              }}
-            >
-              <SelectTrigger id="row-bar" className="w-full sm:w-80">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {incrementBars.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             {form.bar !== "none" && (
               <Alert variant="warning" className="mt-1">
                 <TriangleAlert />
@@ -364,8 +338,7 @@ export function RowFields({
                 </AlertDescription>
               </Alert>
             )}
-            {errors.bar && <FieldError>{errors.bar}</FieldError>}
-          </Field>
+          </SelectField>
         </div>
       </FieldSet>
 

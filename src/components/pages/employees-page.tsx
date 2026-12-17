@@ -14,12 +14,13 @@ import {
   NotEntered,
   openEdit,
   RecordTable,
-  TextField,
   type EditState,
   type PopupState,
   type RecordColumns,
 } from "@/components/record-table"
+import { SelectField } from "@/components/select-field"
 import { EmployeeTableSkeleton } from "@/components/skeletons"
+import { FieldTitle, TextField } from "@/components/text-field"
 import { DataGridColumnHeader } from "@/components/reui/data-grid/data-grid-column-header"
 import {
   createFilterQuery,
@@ -39,13 +40,6 @@ import {
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { addYears, ageOn, formatDate, todayIso } from "@/lib/dates"
 import type { BilingualText, Employee, Gender } from "@/lib/db"
 import {
@@ -67,9 +61,6 @@ const scaleItems = getScales().map((scale) => ({
   value: scale.code,
   label: `${scale.code} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`,
 }))
-
-/** Scale choices in the form, with a way back to "not entered". */
-const scaleFormItems = [{ value: "", label: "Not entered" }, ...scaleItems]
 
 const genderItems = genders.map((gender) => ({
   value: gender.value,
@@ -376,7 +367,9 @@ function GenderField({
 }) {
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel id="employee-gender-label">Gender</FieldLabel>
+      <FieldLabel id="employee-gender-label">
+        <FieldTitle required>Gender</FieldTitle>
+      </FieldLabel>
       <RadioGroup
         aria-labelledby="employee-gender-label"
         value={value}
@@ -575,6 +568,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
               <TextField
                 id="employee-pen"
                 label="PEN"
+                required
                 autoFocus
                 inputMode="numeric"
                 autoComplete="off"
@@ -586,6 +580,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
               <TextField
                 id="employee-name-en"
                 label="Name in English"
+                required
                 lang="en"
                 placeholder="Name in English"
                 value={form.name.en}
@@ -608,6 +603,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
               <TextField
                 id="employee-designation-en"
                 label="Designation in English"
+                required
                 lang="en"
                 placeholder="Designation in English"
                 value={form.designation.en}
@@ -640,6 +636,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
               <TextField
                 id="employee-dob"
                 label="Date of birth"
+                required
                 type="date"
                 max={todayIso()}
                 value={form.dateOfBirth}
@@ -654,32 +651,15 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                 Optional. Needed for increment orders, which fill them in too.
               </FieldDescription>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field data-invalid={errors.scaleCode ? true : undefined}>
-                  <FieldLabel htmlFor="employee-scale">Scale of pay</FieldLabel>
-                  <Select
-                    items={scaleFormItems}
-                    value={form.scaleCode}
-                    onValueChange={(value) => set("scaleCode", value ?? "")}
-                  >
-                    <SelectTrigger
-                      id="employee-scale"
-                      className="w-full"
-                      aria-invalid={!!errors.scaleCode}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {scaleFormItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {errors.scaleCode && (
-                    <FieldError>{errors.scaleCode}</FieldError>
-                  )}
-                </Field>
+                <SelectField
+                  id="employee-scale"
+                  label="Scale of pay"
+                  items={scaleItems}
+                  placeholder="Not entered"
+                  value={form.scaleCode}
+                  error={errors.scaleCode}
+                  onValueChange={(value) => set("scaleCode", value)}
+                />
                 <Field data-invalid={errors.presentPay ? true : undefined}>
                   <FieldLabel htmlFor="employee-pay">Basic pay (Rs)</FieldLabel>
                   <NumberInput

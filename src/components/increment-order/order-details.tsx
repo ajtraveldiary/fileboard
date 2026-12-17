@@ -2,7 +2,6 @@ import { Building2 } from "lucide-react"
 import { Link } from "react-router"
 
 import { LinesField } from "@/components/lines-field"
-import { TextField } from "@/components/record-table"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import {
   Frame,
@@ -11,23 +10,17 @@ import {
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
+import { SelectField } from "@/components/select-field"
+import { TextField } from "@/components/text-field"
 import { buttonVariants } from "@/components/ui/button"
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import type { DocumentLanguage, OfficeProfile } from "@/lib/db"
 import { displayText } from "@/lib/employees"
 import {
@@ -35,6 +28,7 @@ import {
   type IncrementOrderForm,
   type OrderErrors,
 } from "@/lib/increment-order"
+import { findOffice, formatFileNumber } from "@/lib/office-profile"
 
 const languages: { value: DocumentLanguage; label: string }[] = [
   { value: "en", label: "English" },
@@ -46,45 +40,25 @@ type SetOrder = <K extends keyof IncrementOrderForm>(
   value: IncrementOrderForm[K]
 ) => void
 
-function PickField({
-  id,
-  label,
-  items,
-  value,
-  error,
-  placeholder,
-  onChange,
-}: {
-  id: string
-  label: string
-  items: { value: string; label: string }[]
-  value: string
-  error?: string
-  placeholder: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select
-        items={items}
-        value={value || null}
-        onValueChange={(next) => next && onChange(next)}
-      >
-        <SelectTrigger id={id} className="w-full" aria-invalid={!!error}>
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {error && <FieldError>{error}</FieldError>}
-    </Field>
-  )
+/**
+ * The office's file number pattern around the number, with the year filled
+ * in: shown inside the file number input. Undefined when there is no pattern
+ * or it is too long to sit beside the input.
+ */
+function fileNumberParts(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+) {
+  const pattern =
+    profile && findOffice(profile, form.officeId)?.fileNumberPattern
+  const at = pattern ? pattern.indexOf("{no}") : -1
+  // A pattern with {no} twice prints the number twice: keep it as text.
+  if (!pattern || at < 0 || pattern.includes("{no}", at + 4)) return undefined
+  const year = Number(form.fileYear) || new Date().getFullYear()
+  const start = formatFileNumber(pattern.slice(0, at), { no: "", year })
+  const end = formatFileNumber(pattern.slice(at + 4), { no: "", year })
+  if (start.length + end.length > 20) return undefined
+  return { start: start || undefined, end: end || undefined }
 }
 
 /** Language, office, officer, file number, date, subject, Read and Copy to. */
@@ -110,6 +84,7 @@ export function OrderDetails({
     label: `${displayText(officer.name)}, ${displayText(officer.designation)}`,
   }))
   const fileNumber = orderFileNumber(form, profile)
+  const fileNumberAround = fileNumberParts(form, profile)
   const lang = form.language
 
   return (
@@ -171,23 +146,25 @@ export function OrderDetails({
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <PickField
+            <SelectField
               id="order-office"
               label="Issued from"
+              required
               items={offices}
               value={form.officeId}
               error={errors.officeId}
               placeholder="Pick the office"
-              onChange={(value) => set("officeId", value)}
+              onValueChange={(value) => set("officeId", value)}
             />
-            <PickField
+            <SelectField
               id="order-officer"
               label="Signed by"
+              required
               items={officers}
               value={form.officerId}
               error={errors.officerId}
               placeholder="Pick the officer"
-              onChange={(value) => set("officerId", value)}
+              onValueChange={(value) => set("officerId", value)}
             />
           </div>
 
@@ -195,11 +172,15 @@ export function OrderDetails({
             <TextField
               id="order-file-no"
               label="File number"
+              required
               autoComplete="off"
               placeholder="1234"
+              start={fileNumberAround?.start}
+              end={fileNumberAround?.end}
               value={form.fileNo}
               error={errors.fileNo}
               description={
+                !fileNumberAround &&
                 fileNumber && (
                   <>
                     Prints as{" "}
@@ -214,6 +195,7 @@ export function OrderDetails({
             <TextField
               id="order-file-year"
               label="Year"
+              required
               inputMode="numeric"
               autoComplete="off"
               placeholder="2026"
@@ -224,6 +206,7 @@ export function OrderDetails({
             <TextField
               id="order-date"
               label="Date of order"
+              required
               type="date"
               value={form.orderDate}
               error={errors.orderDate}
@@ -234,6 +217,7 @@ export function OrderDetails({
           <TextField
             id="order-subject"
             label="Subject"
+            required
             lang={lang}
             multiline
             rows={2}
@@ -255,6 +239,7 @@ export function OrderDetails({
 
           <LinesField
             label="Copy to"
+            required
             lang={lang}
             lines={form.copyTo}
             onChange={(lines) => set("copyTo", lines)}

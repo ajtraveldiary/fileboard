@@ -88,8 +88,14 @@ function LocalDataCard() {
       </FramePanel>
       <FrameFooter className="items-start">
         <Button variant="outline" onClick={check} disabled={checking}>
-          {checking && <Spinner />}
-          Run storage check
+          {checking ? (
+            <>
+              <Spinner data-icon="inline-start" />
+              Checking storage…
+            </>
+          ) : (
+            "Run storage check"
+          )}
         </Button>
       </FrameFooter>
     </Frame>

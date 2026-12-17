@@ -15,11 +15,11 @@ import {
   NotEntered,
   openEdit,
   RecordTable,
-  TextField,
   type EditState,
   type PopupState,
   type RecordColumns,
 } from "@/components/record-table"
+import { TextField } from "@/components/text-field"
 import type { Office } from "@/lib/db"
 import { displayText } from "@/lib/employees"
 import {

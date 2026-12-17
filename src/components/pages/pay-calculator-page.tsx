@@ -12,20 +12,14 @@ import {
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
+import { SelectField } from "@/components/select-field"
+import { FieldTitle, TextField } from "@/components/text-field"
 import {
   Field,
   FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { formatDate } from "@/lib/dates"
 import {
   calculateIncrement,
@@ -196,28 +190,19 @@ export function PayCalculatorPage() {
           </FrameHeader>
           <FramePanel>
             <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="scale">Scale of pay</FieldLabel>
-                <Select
-                  items={scaleItems}
-                  value={form.scaleCode}
-                  onValueChange={(value) => value && set("scaleCode", value)}
-                >
-                  <SelectTrigger id="scale" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {scaleItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              <SelectField
+                id="scale"
+                label="Scale of pay"
+                required
+                items={scaleItems}
+                value={form.scaleCode}
+                onValueChange={(value) => value && set("scaleCode", value)}
+              />
 
               <Field>
-                <FieldLabel htmlFor="present-pay">Present basic pay</FieldLabel>
+                <FieldLabel htmlFor="present-pay">
+                  <FieldTitle required>Present basic pay (Rs)</FieldTitle>
+                </FieldLabel>
                 <NumberInput
                   id="present-pay"
                   step={100}
@@ -227,22 +212,17 @@ export function PayCalculatorPage() {
                 />
               </Field>
 
-              <Field>
-                <FieldLabel htmlFor="last-increment">
-                  Date of last increment
-                </FieldLabel>
-                <Input
-                  id="last-increment"
-                  type="date"
-                  value={form.lastIncrementDate}
-                  onChange={(event) =>
-                    set("lastIncrementDate", event.target.value)
-                  }
-                />
-                <FieldDescription>
-                  For a first increment, the date of joining or promotion.
-                </FieldDescription>
-              </Field>
+              <TextField
+                id="last-increment"
+                label="Date of last increment"
+                required
+                type="date"
+                value={form.lastIncrementDate}
+                description="For a first increment, the date of joining or promotion."
+                onChange={(event) =>
+                  set("lastIncrementDate", event.target.value)
+                }
+              />
 
               <Field>
                 <FieldLabel htmlFor="non-qualifying">
@@ -259,27 +239,13 @@ export function PayCalculatorPage() {
                 </FieldDescription>
               </Field>
 
-              <Field>
-                <FieldLabel htmlFor="bar">
-                  Anything barring the increment
-                </FieldLabel>
-                <Select
-                  items={incrementBars}
-                  value={form.bar}
-                  onValueChange={(value) => value && set("bar", value)}
-                >
-                  <SelectTrigger id="bar" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {incrementBars.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              <SelectField
+                id="bar"
+                label="Anything barring the increment"
+                items={incrementBars}
+                value={form.bar}
+                onValueChange={(value) => value && set("bar", value)}
+              />
             </FieldGroup>
           </FramePanel>
         </Frame>

@@ -6,6 +6,7 @@ import {
   SortableItem,
   SortableItemHandle,
 } from "@/components/reui/sortable"
+import { FieldTitle } from "@/components/text-field"
 import { Button } from "@/components/ui/button"
 import {
   FieldDescription,
@@ -13,7 +14,12 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group"
 
 let lastKey = 0
 const newKey = () => `line-${++lastKey}`
@@ -31,6 +37,7 @@ function fitKeys(keys: string[], count: number) {
  */
 export function LinesField({
   label,
+  required,
   description,
   lines,
   onChange,
@@ -40,6 +47,7 @@ export function LinesField({
   addLabel = "Add line",
 }: {
   label: string
+  required?: boolean
   description?: string
   lines: string[]
   onChange: (lines: string[]) => void
@@ -96,7 +104,7 @@ export function LinesField({
   return (
     <FieldSet className="gap-3" data-invalid={error ? true : undefined}>
       <FieldLegend variant="label" className="mb-0">
-        {label}
+        <FieldTitle required={required}>{label}</FieldTitle>
       </FieldLegend>
       {description && (
         <FieldDescription className="-mt-1">{description}</FieldDescription>
@@ -132,24 +140,29 @@ export function LinesField({
               >
                 <GripVertical />
               </SortableItemHandle>
-              <span className="w-6 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-                {index + 1}.
-              </span>
-              <Input
-                lang={lang}
-                aria-label={`${label}, line ${index + 1}`}
-                placeholder={placeholder}
-                value={item.line}
-                onChange={(event) =>
-                  update(
-                    items.map((current, at) =>
-                      at === index
-                        ? { ...current, line: event.target.value }
-                        : current
+              <InputGroup>
+                <InputGroupAddon>
+                  <InputGroupText className="min-w-5 justify-end tabular-nums">
+                    {index + 1}.
+                  </InputGroupText>
+                </InputGroupAddon>
+                <InputGroupInput
+                  lang={lang}
+                  aria-label={`${label}, line ${index + 1}`}
+                  aria-invalid={error ? true : undefined}
+                  placeholder={placeholder}
+                  value={item.line}
+                  onChange={(event) =>
+                    update(
+                      items.map((current, at) =>
+                        at === index
+                          ? { ...current, line: event.target.value }
+                          : current
+                      )
                     )
-                  )
-                }
-              />
+                  }
+                />
+              </InputGroup>
               <Button
                 variant="ghost"
                 size="icon-sm"
