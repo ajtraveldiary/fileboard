@@ -14,6 +14,7 @@ import type { DocumentLanguage } from "@/lib/db"
 import {
   missing,
   orMissing,
+  type Align,
   type DocBlock,
   type DocModel,
   type Inline,
@@ -21,6 +22,7 @@ import {
   type TableColumn,
 } from "@/lib/doc-blocks"
 import {
+  defaultReferences,
   orderFileNumber,
   rowFigures,
   type CountedFrom,
@@ -37,10 +39,17 @@ interface Wording {
   read: string
   no: string
   dated: string
-  preamble: (one: boolean, female: boolean) => string
+  /**
+   * `paper` is the number of the pay revision order in the "Read" list, or
+   * null when it is the only paper (or not in the list).
+   */
+  preamble: (one: boolean, female: boolean, paper: number | null) => string
   orderHeading: string
   order: (one: boolean, female: boolean) => string
   copyTo: string
+  /** Body text: Malayalam is left-aligned, since its long words leave wide
+   * gaps in justified lines. */
+  bodyAlign: Align
   columns: TableColumn[]
   title: { male: string; female: string }
   stagnation: (n: number) => string
@@ -68,7 +77,13 @@ interface Wording {
   }
 }
 
-const columnWidths = [6, 28, 13, 12, 15, 11, 15]
+/**
+ * Column shares, in percent. Each column is as wide as its longest word in
+ * either language ("increment", "ഇൻക്രിമെന്റ്", a scale such as
+ * "14800-22970", a date), so no word breaks in the middle; the name column
+ * takes the rest.
+ */
+const columnWidths = [6, 25, 15, 12, 14, 13, 15]
 
 const wording: Record<DocumentLanguage, Wording> = {
   en: {
@@ -83,16 +98,19 @@ const wording: Record<DocumentLanguage, Wording> = {
     read: "Read:",
     no: "No. ",
     dated: "Dated: ",
-    preamble: (one) =>
-      one
-        ? "The employee of this office named below has completed the qualifying service for the annual increment in the scale of pay revised as per the Government Order read above."
-        : "The employees of this office named below have completed the qualifying service for the annual increment in the scales of pay revised as per the Government Order read above.",
+    preamble: (one, _female, paper) => {
+      const read = paper ? `read as paper ${paper} above` : "read above"
+      return one
+        ? `The employee of this office named below has completed the qualifying service for the annual increment in the scale of pay revised as per the Government Order ${read}.`
+        : `The employees of this office named below have completed the qualifying service for the annual increment in the scales of pay revised as per the Government Order ${read}.`
+    },
     orderHeading: "ORDER",
     order: (one) =>
       one
         ? "Sanction is hereby accorded to the employee named below to draw the annual increment as shown against the name, from the date noted."
         : "Sanction is hereby accorded to the employees named below to draw the annual increment as shown against each, from the dates noted.",
     copyTo: "Copy to:",
+    bodyAlign: "justify",
     columns: [
       { header: "Sl. No.", align: "center" },
       { header: "Name, designation and PEN" },
@@ -143,16 +161,19 @@ const wording: Record<DocumentLanguage, Wording> = {
     read: "സൂചന:",
     no: "നം. ",
     dated: "തീയതി: ",
-    preamble: (one, female) =>
-      one
-        ? `സൂചനയിലെ സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരി" : "ജീവനക്കാരൻ"} വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
-        : "സൂചനയിലെ സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലുകളിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ജീവനക്കാർ വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.",
+    preamble: (one, female, paper) => {
+      const read = paper ? `സൂചന (${paper})-ലെ` : "സൂചനയിലെ"
+      return one
+        ? `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരി" : "ജീവനക്കാരൻ"} വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
+        : `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലുകളിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ജീവനക്കാർ വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
+    },
     orderHeading: "ഉത്തരവ്",
     order: (one, female) =>
       one
         ? `താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരിക്ക്" : "ജീവനക്കാരന്"} പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവാകുന്നു.`
         : "താഴെ പേര് പറയുന്ന ജീവനക്കാർക്ക് ഓരോരുത്തരുടെയും പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവാകുന്നു.",
     copyTo: "പകർപ്പ്:",
+    bodyAlign: "left",
     columns: [
       { header: "ക്രമ നം.", align: "center" },
       { header: "പേര്, തസ്തിക, PEN" },
@@ -163,7 +184,9 @@ const wording: Record<DocumentLanguage, Wording> = {
       { header: "അടുത്ത ഇൻക്രിമെന്റ് തീയതി", align: "center" },
     ],
     title: { male: "ശ്രീ.", female: "ശ്രീമതി." },
-    stagnation: (n) => `${n}-ാം സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
+    // "1-ാം" puts the vowel sign after a hyphen, which prints as a dotted
+    // circle: the ordinal is written in words.
+    stagnation: (n) => `${mlOrdinals[n - 1] ?? `${n}-ആം`} സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
     postponed: (days) => `യോഗ്യതയില്ലാത്ത ${days} ദിവസം കാരണം മാറ്റിവച്ചു`,
     countedFrom: {
       joining: (date) => `${date}-ൽ സർവീസിൽ പ്രവേശിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
@@ -191,6 +214,9 @@ const wording: Record<DocumentLanguage, Wording> = {
     },
   },
 }
+
+/** "First" to "fifth": at most five stagnation increments are allowed. */
+const mlOrdinals = ["ഒന്നാം", "രണ്ടാം", "മൂന്നാം", "നാലാം", "അഞ്ചാം"]
 
 /** Upper-cases text, leaving gaps as they are. */
 function upper(part: Inline): Inline {
@@ -350,6 +376,9 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
   )
 
   const references = readList(form)
+  const payRevisionPaper = references.indexOf(defaultReferences(language)[0])
+  const paper =
+    references.length > 1 && payRevisionPaper >= 0 ? payRevisionPaper + 1 : null
   if (references.length > 0) {
     blocks.push({
       type: "labelled",
@@ -369,8 +398,8 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
     },
     {
       type: "paragraph",
-      content: [words.preamble(one, female)],
-      align: "justify",
+      content: [words.preamble(one, female, paper)],
+      align: words.bodyAlign,
       indentFirstLine: true,
       spaceBefore: 1,
     },
@@ -385,7 +414,7 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
     {
       type: "paragraph",
       content: [words.order(one, female)],
-      align: "justify",
+      align: words.bodyAlign,
       indentFirstLine: true,
       spaceBefore: 0.5,
     }

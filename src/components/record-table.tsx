@@ -437,6 +437,8 @@ interface RecordTableProps<T extends { id: string }, F> {
    * Filters beside the search box. Keep `match` memoized: a new one sends
    * the table back to page 1.
    */
+  /** Text the search box starts with. */
+  initialQuery?: string
   filter?: {
     match: (record: T) => boolean
     /** True while any filter is set; shows "Clear filters". */
@@ -466,9 +468,10 @@ export function RecordTable<T extends { id: string }, F>({
   phoneColumns,
   onRowClick,
   actions,
+  initialQuery = "",
   filter,
 }: RecordTableProps<T, F>) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(initialQuery)
   const [sorting, setSorting] = useState<SortingState>([])
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,

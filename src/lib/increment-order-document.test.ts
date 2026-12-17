@@ -211,6 +211,39 @@ describe("the increment order document", () => {
     expect(find(model, "list").title).toBe("പകർപ്പ്:")
     expect(countMissing(model)).toBe(0)
   })
+
+  it("names the pay revision order's paper when more than one is read", () => {
+    const preamble = (form: IncrementOrderForm) =>
+      texts(incrementOrderDocument(form)).find(
+        (text) =>
+          text.includes("ഉത്തരവ് പ്രകാരം") || text.includes("Government Order")
+      )
+    expect(preamble(order())).toMatch(/Government Order read above\.$/)
+    const two = order({
+      references: [...order().references, "Circular No. 1/2026"],
+    })
+    expect(preamble(two)).toMatch(/Government Order read as paper 1 above\.$/)
+    const ml = order(
+      { references: ["സർക്കുലർ", ...order({}, "ml").references] },
+      "ml"
+    )
+    expect(preamble(ml)).toMatch(/^സൂചന \(2\)-ലെ സർക്കാർ ഉത്തരവ്/)
+  })
+
+  it("leaves Malayalam text unjustified and writes ordinals in words", () => {
+    const model = incrementOrderDocument(
+      order({ rows: [row({ presentPay: "66800" })] }, "ml")
+    )
+    const body = model.blocks.filter(
+      (block) => block.type === "paragraph" && block.indentFirstLine
+    )
+    expect(
+      body.map((block) => block.type === "paragraph" && block.align)
+    ).toEqual(["left", "left"])
+    expect(cellText(find(model, "table"), 0, 1)).toMatch(
+      /\(ഒന്നാം സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്\)$/
+    )
+  })
 })
 
 describe("special cases in the order", () => {

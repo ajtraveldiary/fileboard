@@ -31,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useNavigationSearch } from "@/hooks/use-navigation-search"
 import { formatDate } from "@/lib/dates"
 import type { DocumentLanguage } from "@/lib/db"
 import { getDocumentType } from "@/lib/document-types"
@@ -305,9 +306,13 @@ function SavedTable({ entries }: { entries: SavedEntry[] }) {
 
   const target = deleting.value
 
+  const opened = useNavigationSearch()
+
   return (
     <>
       <RecordTable<SavedEntry, never>
+        key={opened.key}
+        initialQuery={opened.initialQuery}
         records={entries}
         title="All documents"
         noun={{ one: "document", many: "documents" }}

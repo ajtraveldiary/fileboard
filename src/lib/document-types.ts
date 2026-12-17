@@ -1,4 +1,4 @@
-export type DocumentCategory = "Proceedings" | "Applications"
+export type DocumentCategory = "Proceedings" | "Forms" | "Certificates"
 
 export interface DocumentType {
   id: string
@@ -42,15 +42,35 @@ export const documentTypes: DocumentType[] = [
     id: "leave-application",
     title: "Leave Application",
     description: "An employee's own application for leave.",
-    category: "Applications",
+    category: "Forms",
+    available: false,
+  },
+  {
+    id: "service-certificate",
+    title: "Service Certificate",
+    description: "Posts held and periods of service of an employee.",
+    category: "Certificates",
+    available: false,
+  },
+  {
+    id: "salary-certificate",
+    title: "Salary Certificate",
+    description: "Pay, allowances and deductions of an employee for a month.",
+    category: "Certificates",
     available: false,
   },
 ]
 
 export const documentCategories: DocumentCategory[] = [
   "Proceedings",
-  "Applications",
+  "Forms",
+  "Certificates",
 ]
+
+/** Finished document types, shown under Featured in the sidebar. */
+export const featuredDocumentTypes = documentTypes.filter(
+  (type) => type.available
+)
 
 export function getDocumentType(id: string | undefined) {
   return documentTypes.find((type) => type.id === id)

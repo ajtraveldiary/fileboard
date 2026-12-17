@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { useNavigationSearch } from "@/hooks/use-navigation-search"
 import { addYears, ageOn, formatDate, todayIso } from "@/lib/dates"
 import type { BilingualText, Employee, Gender } from "@/lib/db"
 import {
@@ -522,9 +523,13 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
     (employees.find((employee) => employee.id === popup.value?.id) ??
       popup.value)
 
+  const opened = useNavigationSearch()
+
   return (
     <>
       <RecordTable
+        key={opened.key}
+        initialQuery={opened.initialQuery}
         records={employees}
         title="All employees"
         noun={{ one: "employee", many: "employees" }}
