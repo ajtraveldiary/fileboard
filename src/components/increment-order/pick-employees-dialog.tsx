@@ -217,7 +217,9 @@ export function PickEmployeesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      {/* grid-cols-1 caps the grid track at the dialog's width, so the long
+          names truncate instead of pushing the dialog off a phone screen. */}
+      <DialogContent className="grid-cols-1 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Pick employees</DialogTitle>
           <DialogDescription>

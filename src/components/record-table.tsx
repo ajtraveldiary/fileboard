@@ -619,7 +619,7 @@ export function DetailsPopover({
       <PopoverContent
         anchor={state.anchor}
         align="start"
-        className="w-96 gap-3 p-4"
+        className="w-96 max-w-[calc(100vw-2rem)] gap-3 p-4"
       >
         <PopoverHeader>
           <PopoverTitle className="flex items-center gap-2">
@@ -638,7 +638,7 @@ export function DetailsPopover({
             </div>
           ))}
         </dl>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -648,7 +648,7 @@ export function DetailsPopover({
             <Trash2 />
             Delete
           </Button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {onMakeDefault && !isDefault && (
               <Button
                 variant="outline"
