@@ -1,7 +1,13 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert, CircleCheck, Eye, EyeOff, Save } from "lucide-react"
+import { CircleAlert, CircleCheck, Copy, Eye, EyeOff, Save } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
-import { useBlocker, useLocation, useNavigate, useParams } from "react-router"
+import {
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router"
 
 import { DocView } from "@/components/doc-view"
 import { ExportMenu } from "@/components/export-menu"
@@ -28,6 +34,7 @@ import { listEmployees } from "@/lib/employees"
 import { exportFileName } from "@/lib/export-document"
 import {
   countErrors,
+  duplicateIncrementOrder,
   incrementOrderType,
   newIncrementOrder,
   orderFileNumber,
@@ -94,18 +101,24 @@ function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
 function OrderEditor({
   initial,
   documentId,
+  copiedFrom,
   profile,
   employees,
 }: {
   initial: IncrementOrderForm
   documentId?: string
+  /** File number of the order this new one was copied from. */
+  copiedFrom?: string
   profile: OfficeProfile | null
   employees: Employee[]
 }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [form, setForm] = useState(initial)
-  const [savedJson, setSavedJson] = useState(() => JSON.stringify(initial))
+  // A copy is not saved yet, so it starts as unsaved changes.
+  const [savedJson, setSavedJson] = useState(() =>
+    copiedFrom === undefined ? JSON.stringify(initial) : ""
+  )
   // Problems show only after the first save attempt.
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -234,6 +247,19 @@ function OrderEditor({
               </AlertDescription>
             </Alert>
           )}
+          {copiedFrom !== undefined && !documentId && (
+            <Alert variant="info">
+              <Copy />
+              <AlertTitle>
+                Copy of {copiedFrom || "a saved order"}, not saved yet
+              </AlertTitle>
+              <AlertDescription>
+                The file number is cleared and the date is today. Each employee
+                is moved on to the next increment: last time&apos;s new pay is
+                now the present pay. Remove anyone who is not due, then save.
+              </AlertDescription>
+            </Alert>
+          )}
           {notice && (
             <Alert variant="success">
               <CircleCheck />
@@ -284,23 +310,29 @@ function OrderEditor({
  */
 export function IncrementOrderPage() {
   const { documentId } = useParams()
+  // ?copy=<id> starts a new order from saved order <id>.
+  const [searchParams] = useSearchParams()
+  const copyId = documentId
+    ? undefined
+    : (searchParams.get("copy") ?? undefined)
+  const readId = documentId ?? copyId
   const profile = useLiveQuery(getOfficeProfile)
   const employees = useLiveQuery(listEmployees)
   // Tagged with the id it was read for: after the address changes, the last
   // result is still returned until the new one is read.
   const loaded = useLiveQuery(
     async () => ({
-      documentId,
-      document: documentId ? await getDocument(documentId) : undefined,
+      readId,
+      document: readId ? await getDocument(readId) : undefined,
     }),
-    [documentId]
+    [readId]
   )
 
   if (
     profile === undefined ||
     employees === undefined ||
     loaded === undefined ||
-    loaded.documentId !== documentId
+    loaded.readId !== readId
   ) {
     return (
       <div className="mx-auto max-w-7xl">
@@ -309,7 +341,20 @@ export function IncrementOrderPage() {
     )
   }
   const saved = loaded.document
-  if (documentId && saved?.type !== incrementOrderType) return <NotFoundPage />
+  if (readId && saved?.type !== incrementOrderType) return <NotFoundPage />
+
+  if (copyId && saved) {
+    const source = toIncrementOrderForm(saved.data)
+    return (
+      <OrderEditor
+        key={`copy-${copyId}`}
+        initial={duplicateIncrementOrder(source, employees)}
+        copiedFrom={orderFileNumber(source, profile) || source.fileNo}
+        profile={profile}
+        employees={employees}
+      />
+    )
+  }
 
   return (
     <OrderEditor

@@ -451,6 +451,84 @@ export function orderFileNumber(
   })
 }
 
+// ---------------------------------------------------------------------------
+// Duplicating an order ("same as last time, change the employees").
+
+/**
+ * A row of an earlier order, moved on to the employee's next increment: the
+ * pay after that increment becomes the present pay, and its date the last
+ * increment date. The saved employee wins when its record is newer (another
+ * order may have moved it on since). Days, bars and overrides start empty.
+ */
+export function rollRowForward(
+  row: IncrementRowForm,
+  employee?: Employee
+): IncrementRowForm {
+  const next: IncrementRowForm = {
+    ...row,
+    key: crypto.randomUUID(),
+    nonQualifyingDays: "",
+    bar: "none",
+    barCleared: false,
+    newPayOverride: "",
+    effectiveFromOverride: "",
+    nextDueOverride: "",
+  }
+
+  const figures = rowFigures(row)
+  if (figures.newPay !== null && figures.effectiveFrom) {
+    next.presentPay = String(figures.newPay)
+    next.lastIncrementDate = figures.effectiveFrom
+  }
+
+  if (employee) {
+    const fill = (saved: BilingualText, entered: BilingualText) => ({
+      en: saved.en || entered.en,
+      ml: saved.ml || entered.ml,
+    })
+    next.employeeId = employee.id
+    next.name = fill(employee.name, row.name)
+    next.designation = fill(employee.designation, row.designation)
+    next.gender = employee.gender || row.gender
+    const newer =
+      employee.scaleCode &&
+      employee.presentPay &&
+      employee.lastIncrementDate &&
+      employee.lastIncrementDate >= next.lastIncrementDate
+    if (newer) {
+      next.scaleCode = employee.scaleCode
+      next.presentPay = String(employee.presentPay)
+      next.lastIncrementDate = employee.lastIncrementDate
+    }
+  }
+  return next
+}
+
+/**
+ * A new order copied from `source`: same office, officer, subject, "Read"
+ * and "Copy to"; the file number cleared, dated `today`, and every employee
+ * moved on to the next increment.
+ */
+export function duplicateIncrementOrder(
+  source: IncrementOrderForm,
+  employees: Employee[],
+  today = todayIso()
+): IncrementOrderForm {
+  const find = (row: IncrementRowForm) =>
+    (row.employeeId &&
+      employees.find((employee) => employee.id === row.employeeId)) ||
+    employees.find(
+      (employee) => row.pen && employee.pen === normalizePen(row.pen)
+    )
+  return {
+    ...source,
+    fileNo: "",
+    fileYear: today.slice(0, 4),
+    orderDate: today,
+    rows: source.rows.map((row) => rollRowForward(row, find(row))),
+  }
+}
+
 /** "Due by" for the picker: next increment drawn by the end of `date`'s month. */
 export function isDueBy(employee: Employee, date: string) {
   const next = nextIncrement(employee)

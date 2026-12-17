@@ -322,12 +322,15 @@ interface RecordTableProps<T extends { id: string }, F> {
     /** The record's text that the search looks in. */
     text: (record: T) => string
   }
-  /** Button that starts the new row, e.g. "New office". */
-  addLabel: string
-  addIcon: ReactNode
-  emptyForm: () => F
-  validate: (form: F) => FormErrors<F>
-  save: (form: F) => Promise<SaveOutcome<F>>
+  /**
+   * Button that starts the new row, e.g. "New office". A list without one
+   * (such as saved documents) has no new row.
+   */
+  addLabel?: string
+  addIcon?: ReactNode
+  emptyForm?: () => F
+  validate?: (form: F) => FormErrors<F>
+  save?: (form: F) => Promise<SaveOutcome<F>>
   emptyMessage: ReactNode
   noMatchMessage?: string
   onRowClick: (record: T, anchor?: VirtualElement) => void
@@ -420,11 +423,11 @@ export function RecordTable<T extends { id: string }, F>({
         return {
           ...current,
           form,
-          errors: current.tried ? validate(form) : current.errors,
+          errors: current.tried ? (validate?.(form) ?? {}) : current.errors,
         }
       }),
     save: async () => {
-      if (draft.saving) return
+      if (draft.saving || !save) return
       setDraft({ ...draft, saving: true, tried: true })
       const result = await save(draft.form)
       setDraft((current) =>
@@ -449,13 +452,15 @@ export function RecordTable<T extends { id: string }, F>({
   const buttons = (
     <div className="flex flex-wrap items-center gap-2.5">
       {actions}
-      <Button
-        onClick={() => setDraft(startDraft(emptyForm()))}
-        disabled={adding}
-      >
-        {addIcon}
-        {addLabel}
-      </Button>
+      {addLabel && emptyForm && (
+        <Button
+          onClick={() => setDraft(startDraft(emptyForm()))}
+          disabled={adding}
+        >
+          {addIcon}
+          {addLabel}
+        </Button>
+      )}
     </div>
   )
 

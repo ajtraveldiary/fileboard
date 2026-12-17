@@ -3,7 +3,8 @@
  * preview: the same margins, font sizes, line spacing and table.
  *
  * Word shapes Malayalam itself, so the Malayalam text is set in a Unicode
- * Malayalam font (Word falls back to one the computer has if it is missing).
+ * Malayalam font: Nirmala UI, which every Windows computer since Windows 8
+ * has. Elsewhere Word or LibreOffice falls back to a Malayalam font it has.
  */
 
 import {
@@ -32,23 +33,34 @@ export function mm(value: number) {
 }
 
 /** Fonts: Latin letters and figures, and Malayalam (a "complex script"). */
-const fonts = { latin: "Times New Roman", malayalam: "Noto Serif Malayalam" }
+const fonts = { latin: "Times New Roman", malayalam: "Nirmala UI" }
 
 /** Page margins, as in the preview and `@page` in index.css. */
 const margin = { top: 20, right: 20, bottom: 20, left: 30 }
 /** Width of the text between the margins. */
 const textWidth = mm(210 - margin.left - margin.right)
 
-/** Body text: 12 pt (Word counts half-points), lines 1.5 apart. */
+/**
+ * Body text: 12 pt (Word counts half-points), each line at least 18 pt high,
+ * as in the preview (1.5 lines). "At least" rather than "1.5 lines": Word's
+ * 1.5 lines grows with the font, and Malayalam fonts are tall.
+ */
 const bodySize = 24
 const lineSpacing = 360
 /** One line of space above a block in the preview (1.5 em of 12 pt). */
 const lineSpace = 360
 
-/** Table text: 10 pt, header 9 pt, lines close together. */
+/** Table text: 10 pt, header 9 pt, lines at least 13.75 pt high. */
 const cellSize = 20
 const headerSize = 18
-const cellLineSpacing = 264
+const cellLineSpacing = 275
+
+/**
+ * Malayalam is set 1 pt smaller than English: Nirmala UI's Malayalam letters
+ * are large for their point size, and this keeps them in step with the
+ * English figures beside them and with the preview.
+ */
+const malayalamSize = (size: number) => size - 2
 
 const alignment = {
   left: AlignmentType.LEFT,
@@ -73,6 +85,7 @@ function runs(content: InlineText, style: RunStyle = {}): ParagraphChild[] {
       bold: bold && !gap ? true : undefined,
       underline: style.underline ? {} : undefined,
       size: style.size,
+      sizeComplexScript: style.size ? malayalamSize(style.size) : undefined,
       // A gap stays easy to find in Word, so it can be filled in there.
       italics: gap || undefined,
       highlight: gap ? HighlightColor.YELLOW : undefined,
@@ -122,7 +135,7 @@ function table(block: Extract<DocBlock, { type: "table" }>) {
         (line) =>
           new Paragraph({
             alignment: alignment[align ?? "left"],
-            spacing: { line: cellLineSpacing },
+            spacing: { line: cellLineSpacing, lineRule: "atLeast" },
             children: runs(line, style),
           })
       ),
@@ -290,13 +303,19 @@ export function docToDocx(model: DocModel, title = "") {
               cs: fonts.malayalam,
             },
             size: bodySize,
+            sizeComplexScript: malayalamSize(bodySize),
             language: {
               value: model.language === "ml" ? "ml-IN" : "en-IN",
               bidirectional: "ml-IN",
             },
           },
           paragraph: {
-            spacing: { line: lineSpacing, before: 0, after: 0 },
+            spacing: {
+              line: lineSpacing,
+              lineRule: "atLeast",
+              before: 0,
+              after: 0,
+            },
           },
         },
       },

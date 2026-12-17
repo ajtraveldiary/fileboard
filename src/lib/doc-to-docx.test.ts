@@ -103,7 +103,7 @@ describe("the Word file", () => {
     const styles = strFromU8(
       unzipSync(new Uint8Array(buffer))["word/styles.xml"]
     )
-    expect(styles).toContain('w:cs="Noto Serif Malayalam"')
+    expect(styles).toContain('w:cs="Nirmala UI"')
     expect(styles).toContain('w:bidi="ml-IN"')
   })
 })

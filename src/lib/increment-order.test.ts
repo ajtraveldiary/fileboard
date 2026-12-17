@@ -5,6 +5,7 @@ import { saveEmployee } from "@/lib/employees"
 import {
   countErrors,
   defaultSubject,
+  duplicateIncrementOrder,
   emptyRow,
   employeeUpdate,
   isDueBy,
@@ -348,5 +349,83 @@ describe("saveIncrementOrder", () => {
     expect(made.employeeId).toBe("e1")
     expect(made.presentPay).toBe("31100")
     expect(made.bar).toBe("none")
+  })
+})
+
+describe("duplicateIncrementOrder", () => {
+  const source = () =>
+    order({
+      subject: "Changed subject",
+      rows: [
+        row({ nonQualifyingDays: "10", newPayOverride: "", bar: "none" }),
+        row({
+          key: "r2",
+          pen: "654321",
+          name: { en: "Rajesh P.", ml: "" },
+          presentPay: "",
+        }),
+      ],
+    })
+
+  it("keeps the order's wording, clears the number and dates it today", () => {
+    const copy = duplicateIncrementOrder(source(), [], "2027-06-05")
+    expect(copy.subject).toBe("Changed subject")
+    expect(copy.officeId).toBe("office-1")
+    expect(copy.copyTo).toEqual(source().copyTo)
+    expect(copy.fileNo).toBe("")
+    expect(copy.fileYear).toBe("2027")
+    expect(copy.orderDate).toBe("2027-06-05")
+  })
+
+  it("moves each employee on to the increment just sanctioned", () => {
+    const original = source()
+    const sanctioned = rowFigures(original.rows[0])
+    const [first, second] = duplicateIncrementOrder(
+      original,
+      [],
+      "2027-06-05"
+    ).rows
+    expect(first.presentPay).toBe(String(sanctioned.newPay))
+    expect(first.lastIncrementDate).toBe(sanctioned.effectiveFrom)
+    expect(first.nonQualifyingDays).toBe("")
+    expect(first.key).not.toBe(original.rows[0].key)
+    // No figures to move on from: left as it was.
+    expect(second.presentPay).toBe("")
+    expect(second.lastIncrementDate).toBe("2025-06-01")
+  })
+
+  it("prefers a saved employee moved on further since", () => {
+    const saved: Employee = {
+      ...employee,
+      name: { en: "Anitha K. R.", ml: "അനിത കെ. ആർ." },
+      scaleCode: "S7",
+      presentPay: 32900,
+      lastIncrementDate: "2027-06-01",
+    }
+    const [first] = duplicateIncrementOrder(
+      source(),
+      [saved],
+      "2027-06-05"
+    ).rows
+    expect(first.employeeId).toBe("e1")
+    expect(first.presentPay).toBe("32900")
+    expect(first.lastIncrementDate).toBe("2027-06-01")
+    expect(first.name.ml).toBe("അനിത കെ. ആർ.")
+  })
+
+  it("keeps the rolled-forward figures over an older saved employee", () => {
+    const stale: Employee = {
+      ...employee,
+      scaleCode: "S7",
+      presentPay: 31100,
+      lastIncrementDate: "2025-06-01",
+    }
+    const original = source()
+    const [first] = duplicateIncrementOrder(
+      original,
+      [stale],
+      "2027-06-05"
+    ).rows
+    expect(first.presentPay).toBe(String(rowFigures(original.rows[0]).newPay))
   })
 })
