@@ -2,14 +2,37 @@ import Dexie, { type EntityTable } from "dexie"
 
 export type DocumentLanguage = "en" | "ml"
 
+/** The same text in English and Malayalam. */
+export interface BilingualText {
+  en: string
+  ml: string
+}
+
+/** One line of the "Copy to" list at the end of an order. */
+export interface CopyToEntry extends BilingualText {
+  id: string
+}
+
+/** An officer who can issue (sign) orders. */
+export interface Officer {
+  id: string
+  name: BilingualText
+  designation: BilingualText
+}
+
 /** The office's details, reused in every order. One record, id "default". */
 export interface OfficeProfile {
   id: "default"
-  officeName: string
-  address: string
-  place: string
-  officerName: string
-  officerDesignation: string
+  officeName: BilingualText
+  address: BilingualText
+  place: BilingualText
+  /** Officers who can issue orders; each order picks one. */
+  officers: Officer[]
+  /** The officer picked on a new order, unless the clerk picks another. */
+  defaultOfficerId: string
+  /** File/order number with `{no}` and `{year}` placeholders, e.g. "A1-{no}/{year}/DMO". */
+  fileNumberPattern: string
+  copyTo: CopyToEntry[]
   updatedAt: number
 }
 
@@ -40,8 +63,34 @@ export const db = new Dexie("fileboard") as Dexie & {
   documents: EntityTable<SavedDocument, "id">
 }
 
-db.version(1).stores({
+const stores = {
   officeProfile: "id",
   employees: "id, pen, name",
   documents: "id, type, updatedAt",
-})
+}
+
+db.version(1).stores(stores)
+
+// v2: one issuing officer became a list of officers.
+db.version(2)
+  .stores(stores)
+  .upgrade((tx) =>
+    tx
+      .table("officeProfile")
+      .toCollection()
+      .modify((profile) => {
+        if (profile.officers) return
+        const officer: Officer = {
+          id: crypto.randomUUID(),
+          name: profile.officerName ?? { en: "", ml: "" },
+          designation: profile.officerDesignation ?? { en: "", ml: "" },
+        }
+        const filled = [officer.name, officer.designation].some(
+          (text) => text.en || text.ml
+        )
+        profile.officers = filled ? [officer] : []
+        profile.defaultOfficerId = filled ? officer.id : ""
+        delete profile.officerName
+        delete profile.officerDesignation
+      })
+  )

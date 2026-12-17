@@ -4,6 +4,7 @@ import { AppLayout, type RouteHandle } from "@/components/app-layout"
 import { DocumentPage } from "@/components/pages/document-page"
 import { HomePage } from "@/components/pages/home-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
+import { OfficeProfilePage } from "@/components/pages/office-profile-page"
 import { PrintCheckPage } from "@/components/pages/print-check-page"
 import { RouteError } from "@/components/pages/route-error"
 import { SavedDocumentsPage } from "@/components/pages/saved-documents-page"
@@ -25,6 +26,11 @@ export const router = createBrowserRouter([
           crumb: (params) =>
             getDocumentType(params.typeId)?.title ?? "Not found",
         } satisfies RouteHandle,
+      },
+      {
+        path: "office",
+        element: <OfficeProfilePage />,
+        handle: { crumb: "Office profile" } satisfies RouteHandle,
       },
       {
         path: "saved",

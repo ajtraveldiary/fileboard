@@ -161,6 +161,11 @@
   html {
     @apply font-sans;
     }
+  /* Geist has no Malayalam letters: use the bundled Malayalam font, not
+     whatever the computer has. */
+  [lang="ml"]:not(.a4-page, .a4-page *) {
+    font-family: 'Geist Variable', 'Noto Serif Malayalam Variable', sans-serif;
+    }
 }
 /* A4 document pages. Margins: 20 mm top, right and bottom; 30 mm left for
    binding in the file. Keep these and the @page margins below in step. */

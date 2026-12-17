@@ -1,7 +1,9 @@
-import { ArrowRight } from "lucide-react"
+import { useLiveQuery } from "dexie-react-hooks"
+import { ArrowRight, Building2 } from "lucide-react"
 import { Link } from "react-router"
 
 import { PageHeader } from "@/components/page-header"
+import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -12,6 +14,26 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { documentCategories, documentTypes } from "@/lib/document-types"
+import { getOfficeProfile } from "@/lib/office-profile"
+
+function OfficeProfileNotice() {
+  const profile = useLiveQuery(getOfficeProfile)
+  if (profile !== null) return null
+
+  return (
+    <Alert variant="info" className="mb-6">
+      <Building2 />
+      <AlertTitle>Set up your office profile first</AlertTitle>
+      <AlertDescription>
+        Office name, issuing officer, file number and "Copy to" list are entered
+        once and used in every order.{" "}
+        <Link to="/office" className="font-medium underline underline-offset-4">
+          Open office profile
+        </Link>
+      </AlertDescription>
+    </Alert>
+  )
+}
 
 export function HomePage() {
   return (
@@ -20,6 +42,7 @@ export function HomePage() {
         title="Documents"
         description="Pick a document, fill in the details, and download it ready to sign."
       />
+      <OfficeProfileNotice />
 
       <div className="space-y-8">
         {documentCategories.map((category) => (
