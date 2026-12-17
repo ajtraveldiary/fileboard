@@ -2,7 +2,12 @@
  * Loading placeholders shaped like the screens they stand in for, built from
  * the free ReUI skeleton patterns (c-skeleton-2, -4, -5, -7).
  */
-import { Frame, FrameHeader, FramePanel } from "@/components/reui/frame"
+import {
+  Frame,
+  FrameFooter,
+  FrameHeader,
+  FramePanel,
+} from "@/components/reui/frame"
 import { Skeleton } from "@/components/ui/skeleton"
 
 function repeat(count: number) {
@@ -63,27 +68,59 @@ export function OfficeProfileSkeleton({ rows = 3 }: { rows?: number }) {
           <Skeleton key={index} className="h-5 w-24" />
         ))}
       </div>
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-full max-w-sm" />
-        <div className="overflow-hidden rounded-lg border">
-          <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
-            {cells}
-          </div>
-          {repeat(rows).map((index) => (
-            <div
-              key={index}
-              className="flex items-center gap-6 border-b px-4 py-3 last:border-b-0"
-            >
-              {cells}
-            </div>
-          ))}
-        </div>
-      </div>
+      <TableFrameSkeleton cells={cells} rows={rows} />
     </LoadingRegion>
   )
 }
 
-/** The employees screen: search box and a data grid with a header row. */
+/**
+ * A table framed like `RecordTable`: toolbar in the header, the grid in the
+ * panel, pagination in the footer.
+ */
+function TableFrameSkeleton({
+  cells,
+  rows,
+  filter = false,
+}: {
+  cells: React.ReactNode
+  rows: number
+  /** Show the Add filter button beside the search box. */
+  filter?: boolean
+}) {
+  return (
+    <Frame spacing="sm" className="w-full">
+      <FrameHeader className="flex-row flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Skeleton className="h-8 w-64" />
+          {filter && <Skeleton className="h-8 w-24" />}
+        </div>
+        <Skeleton className="h-8 w-36" />
+      </FrameHeader>
+      <FramePanel className="p-0">
+        <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
+          {cells}
+        </div>
+        {repeat(rows).map((index) => (
+          <div
+            key={index}
+            className="flex items-center gap-6 border-b px-4 py-3 last:border-b-0"
+          >
+            {cells}
+          </div>
+        ))}
+      </FramePanel>
+      <FrameFooter className="flex-row items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-8 w-16" />
+        </div>
+        <Skeleton className="h-4 w-16" />
+      </FrameFooter>
+    </Frame>
+  )
+}
+
+/** The employees screen: a framed table with search and filter. */
 export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
   const cells = (
     <>
@@ -98,21 +135,8 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
   )
 
   return (
-    <LoadingRegion label="Loading employees" className="space-y-4">
-      <Skeleton className="h-8 w-full max-w-sm" />
-      <div className="overflow-hidden rounded-lg border">
-        <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
-          {cells}
-        </div>
-        {repeat(rows).map((index) => (
-          <div
-            key={index}
-            className="flex items-center gap-6 border-b px-4 py-3 last:border-b-0"
-          >
-            {cells}
-          </div>
-        ))}
-      </div>
+    <LoadingRegion label="Loading employees">
+      <TableFrameSkeleton cells={cells} rows={rows} filter />
     </LoadingRegion>
   )
 }
