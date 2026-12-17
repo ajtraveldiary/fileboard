@@ -6,6 +6,7 @@ import {
   SortableItem,
   SortableItemHandle,
 } from "@/components/reui/sortable"
+import { SuggestInput } from "@/components/suggest-field"
 import { FieldTitle } from "@/components/text-field"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,12 +15,6 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText,
-} from "@/components/ui/input-group"
 
 let lastKey = 0
 const newKey = () => `line-${++lastKey}`
@@ -33,7 +28,8 @@ function fitKeys(keys: string[], count: number) {
 /**
  * A numbered list of one-line entries, such as the "Read" or "Copy to" list
  * of an order: change a line, remove it, drag it to another place by its
- * grip, or add one at the end.
+ * grip, or add one at the end. With `suggestions`, each line also offers
+ * those saved lines to pick from as you type.
  */
 export function LinesField({
   label,
@@ -45,6 +41,7 @@ export function LinesField({
   lang,
   placeholder,
   addLabel = "Add line",
+  suggestions = [],
 }: {
   label: string
   required?: boolean
@@ -55,6 +52,8 @@ export function LinesField({
   lang?: string
   placeholder?: string
   addLabel?: string
+  /** Saved lines to offer, such as the office profile's "Copy to" lines. */
+  suggestions?: string[]
 }) {
   // Lines are plain strings, so each gets a key of its own that moves with
   // it when it is dragged or a line above it is removed.
@@ -66,6 +65,11 @@ export function LinesField({
   }
 
   const items = lines.map((line, index) => ({ key: lineKeys[index], line }))
+  const lineSuggestions = [...new Set(suggestions)].map((text) => ({
+    key: text,
+    text,
+    value: text,
+  }))
 
   function update(next: typeof items) {
     setKeys(next.map((item) => item.key))
@@ -140,29 +144,24 @@ export function LinesField({
               >
                 <GripVertical />
               </SortableItemHandle>
-              <InputGroup>
-                <InputGroupAddon>
-                  <InputGroupText className="min-w-5 justify-end tabular-nums">
-                    {index + 1}.
-                  </InputGroupText>
-                </InputGroupAddon>
-                <InputGroupInput
-                  lang={lang}
-                  aria-label={`${label}, line ${index + 1}`}
-                  aria-invalid={error ? true : undefined}
-                  placeholder={placeholder}
-                  value={item.line}
-                  onChange={(event) =>
-                    update(
-                      items.map((current, at) =>
-                        at === index
-                          ? { ...current, line: event.target.value }
-                          : current
-                      )
+              <span className="min-w-5 text-right text-sm text-muted-foreground tabular-nums">
+                {index + 1}.
+              </span>
+              <SuggestInput
+                lang={lang}
+                aria-label={`${label}, line ${index + 1}`}
+                invalid={!!error}
+                placeholder={placeholder}
+                suggestions={lineSuggestions}
+                value={item.line}
+                onValueChange={(text) =>
+                  update(
+                    items.map((current, at) =>
+                      at === index ? { ...current, line: text } : current
                     )
-                  }
-                />
-              </InputGroup>
+                  )
+                }
+              />
               <Button
                 variant="ghost"
                 size="icon-sm"

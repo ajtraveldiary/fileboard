@@ -11,6 +11,8 @@ import {
   type DocumentLanguage,
   type Employee,
   type Gender,
+  type Office,
+  type Officer,
   type OfficeProfile,
   type SavedDocument,
 } from "@/lib/db"
@@ -23,7 +25,17 @@ import {
   type IncrementErrorCode,
   type IncrementResult,
 } from "@/lib/increment"
-import { findOffice, formatFileNumber } from "@/lib/office-profile"
+import {
+  emptyOfficeForm,
+  emptyOfficerForm,
+  findOffice,
+  findOfficer,
+  formatFileNumber,
+  toOfficeForm,
+  toOfficerForm,
+  type OfficeForm,
+  type OfficerForm,
+} from "@/lib/office-profile"
 import { currentPayRevision, getScale } from "@/lib/pay-scales"
 
 export const incrementOrderType = "annual-increment"
@@ -58,9 +70,25 @@ export type RowErrors = Partial<Record<RowField, string>>
 
 export interface IncrementOrderForm {
   language: DocumentLanguage
+  /**
+   * The saved office last picked, or "". Its file number pattern applies
+   * while `office` still has its name.
+   */
   officeId: string
+  /**
+   * The office the order is issued from, kept with the order: picked from
+   * the office profile or typed in. A typed office has no file number
+   * pattern, so `fileNo` is then the whole file number.
+   */
+  office: OfficeForm
+  /** The saved officer last picked, or "". */
   officerId: string
-  /** Fills `{no}` of the office's file number pattern. */
+  /** The officer who signs the order, kept with the order. */
+  officer: OfficerForm
+  /**
+   * Fills `{no}` of the office's file number pattern; with no pattern, the
+   * whole file number ("A1-1234/2026/DMO").
+   */
   fileNo: string
   /** Fills `{year}`. */
   fileYear: string
@@ -73,7 +101,16 @@ export interface IncrementOrderForm {
   rows: IncrementRowForm[]
 }
 
-export type OrderField = keyof Omit<IncrementOrderForm, "language">
+/** The order's fields a problem can be marked on. */
+export type OrderField =
+  | keyof Omit<
+      IncrementOrderForm,
+      "language" | "officeId" | "office" | "officerId" | "officer"
+    >
+  | "officeName"
+  | "officePlace"
+  | "officerName"
+  | "officerDesignation"
 
 export interface OrderErrors {
   order: Partial<Record<OrderField, string>>
@@ -109,6 +146,58 @@ export function profileCopyTo(
     .filter(Boolean)
 }
 
+/** An office picked from the office profile, copied into the order. */
+export function pickedOffice(office: Office) {
+  return { officeId: office.id, office: toOfficeForm(office) }
+}
+
+/** An officer picked from the office profile, copied into the order. */
+export function pickedOfficer(officer: Officer) {
+  return { officerId: officer.id, officer: toOfficerForm(officer) }
+}
+
+/**
+ * The order's office after its name in the order's language is typed. The
+ * office last picked stays remembered: while the name is still that office's
+ * own (or it has none in this language), its file number pattern applies.
+ * Any other name is an office typed in for this order, with no pattern, so a
+ * typo fixed back brings the pattern back.
+ */
+export function typedOfficeName(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null,
+  name: string
+): Pick<IncrementOrderForm, "office"> {
+  const lang = form.language
+  const saved = profile?.offices.find((item) => item.id === form.officeId)
+  const savedName = saved?.name[lang].trim() ?? ""
+  const same = saved && (!savedName || savedName === name.trim())
+  return {
+    office: {
+      ...form.office,
+      name: { ...form.office.name, [lang]: name },
+      fileNumberPattern: same ? saved.fileNumberPattern : "",
+    },
+  }
+}
+
+/** The profile's office and officer `ids` point to (else its defaults). */
+function profileOfficeAndOfficer(
+  profile: OfficeProfile | null,
+  ids: { officeId?: string; officerId?: string } = {}
+) {
+  const office = profile && findOffice(profile, ids.officeId)
+  const officer = profile && findOfficer(profile, ids.officerId)
+  return {
+    ...(office
+      ? pickedOffice(office)
+      : { officeId: "", office: emptyOfficeForm() }),
+    ...(officer
+      ? pickedOfficer(officer)
+      : { officerId: "", officer: emptyOfficerForm() }),
+  }
+}
+
 export function newIncrementOrder(
   profile: OfficeProfile | null,
   language: DocumentLanguage = "en",
@@ -116,8 +205,7 @@ export function newIncrementOrder(
 ): IncrementOrderForm {
   return {
     language,
-    officeId: profile?.defaultOfficeId ?? "",
-    officerId: profile?.defaultOfficerId ?? "",
+    ...profileOfficeAndOfficer(profile),
     fileNo: "",
     fileYear: today.slice(0, 4),
     orderDate: today,
@@ -159,12 +247,28 @@ export function switchLanguage(
   }
 }
 
-/** A saved order's form, with anything missing filled from the defaults. */
-export function toIncrementOrderForm(data: unknown): IncrementOrderForm {
+/**
+ * A saved order's form, with anything missing filled from the defaults.
+ * Orders saved before they kept their own office and officer get them from
+ * `profile`, by the ids they saved.
+ */
+export function toIncrementOrderForm(
+  data: unknown,
+  profile: OfficeProfile | null = null
+): IncrementOrderForm {
   const saved = (data ?? {}) as Partial<IncrementOrderForm>
+  const fromProfile = profileOfficeAndOfficer(profile, saved)
   return {
     ...newIncrementOrder(null, saved.language ?? "en"),
     ...saved,
+    ...(!saved.office && {
+      officeId: fromProfile.officeId,
+      office: fromProfile.office,
+    }),
+    ...(!saved.officer && {
+      officerId: fromProfile.officerId,
+      officer: fromProfile.officer,
+    }),
     rows: (saved.rows ?? []).map((row) => ({ ...emptyRow(), ...row })),
   }
 }
@@ -374,42 +478,31 @@ export function validateRow(
 // ---------------------------------------------------------------------------
 // The whole order.
 
-/** Problems the office profile causes for an order, by field. */
-function profileErrors(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-): OrderErrors["order"] {
-  const errors: OrderErrors["order"] = {}
-  const inLanguage = languageName[form.language]
-  const fix = "Add it in Office profile."
-
-  const office = profile?.offices.find((item) => item.id === form.officeId)
-  if (!office) errors.officeId = "Pick the office the order is issued from."
-  else if (!office.name[form.language] || !office.place[form.language]) {
-    errors.officeId = `The office needs its name and place in ${inLanguage}. ${fix}`
-  } else if (!office.fileNumberPattern) {
-    errors.officeId = `The office has no file number pattern. ${fix}`
-  }
-
-  const officer = profile?.officers.find((item) => item.id === form.officerId)
-  if (!officer) errors.officerId = "Pick the officer who signs the order."
-  else if (
-    !officer.name[form.language] ||
-    !officer.designation[form.language]
-  ) {
-    errors.officerId = `The officer needs a name and designation in ${inLanguage}. ${fix}`
-  }
-  return errors
+/** Whether the file number has a year box: its pattern has `{year}`. */
+export function usesFileYear(form: IncrementOrderForm) {
+  return form.office.fileNumberPattern.includes("{year}")
 }
 
-export function validateOrder(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-): OrderErrors {
-  const order = profileErrors(form, profile)
+export function validateOrder(form: IncrementOrderForm): OrderErrors {
+  const order: OrderErrors["order"] = {}
+  const inLanguage = languageName[form.language]
+  const lang = form.language
+
+  if (!form.office.name[lang].trim()) {
+    order.officeName = `Enter the office name in ${inLanguage}.`
+  }
+  if (!form.office.place[lang].trim()) {
+    order.officePlace = `Enter the place in ${inLanguage}.`
+  }
+  if (!form.officer.name[lang].trim()) {
+    order.officerName = `Enter the officer's name in ${inLanguage}.`
+  }
+  if (!form.officer.designation[lang].trim()) {
+    order.officerDesignation = `Enter the designation in ${inLanguage}.`
+  }
 
   if (!form.fileNo.trim()) order.fileNo = "Enter the file number."
-  if (!/^\d{4}$/.test(form.fileYear.trim())) {
+  if (usesFileYear(form) && !/^\d{4}$/.test(form.fileYear.trim())) {
     order.fileYear = "Enter the year, e.g. 2026."
   }
   if (!isIsoDate(form.orderDate)) order.orderDate = "Enter the date of order."
@@ -438,14 +531,15 @@ export function countErrors(errors: OrderErrors) {
   )
 }
 
-/** The order's file number, e.g. "A1-1234/2026/DMO"; "" without an office. */
-export function orderFileNumber(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-) {
-  const office = profile && findOffice(profile, form.officeId)
-  if (!office?.fileNumberPattern) return ""
-  return formatFileNumber(office.fileNumberPattern, {
+/**
+ * The order's file number, e.g. "A1-1234/2026/DMO": the office's pattern
+ * filled in ("…" for a number not entered yet), or with no pattern the
+ * number as typed.
+ */
+export function orderFileNumber(form: IncrementOrderForm) {
+  const pattern = form.office.fileNumberPattern
+  if (!pattern) return form.fileNo.trim()
+  return formatFileNumber(pattern, {
     no: form.fileNo.trim() || "…",
     year: Number(form.fileYear) || new Date().getFullYear(),
   })
@@ -541,16 +635,17 @@ export function isDueBy(employee: Employee, date: string) {
 const cleanLines = (lines: string[]) =>
   lines.map((line) => line.trim()).filter(Boolean)
 
+const trimText = (text: BilingualText) => ({
+  en: text.en.trim(),
+  ml: text.ml.trim(),
+})
+
 function cleanRow(row: IncrementRowForm): IncrementRowForm {
-  const trim = (text: BilingualText) => ({
-    en: text.en.trim(),
-    ml: text.ml.trim(),
-  })
   return {
     ...row,
     pen: normalizePen(row.pen),
-    name: trim(row.name),
-    designation: trim(row.designation),
+    name: trimText(row.name),
+    designation: trimText(row.designation),
     presentPay: row.presentPay.trim(),
     nonQualifyingDays: row.nonQualifyingDays.trim(),
     newPayOverride: row.newPayOverride.trim(),
@@ -608,51 +703,56 @@ export async function saveIncrementOrder(
   input: IncrementOrderForm,
   id?: string
 ): Promise<SaveOrderResult> {
-  return db.transaction(
-    "rw",
-    [db.officeProfile, db.employees, db.documents],
-    async () => {
-      const profile = (await db.officeProfile.get("default")) ?? null
-      const errors = validateOrder(input, profile)
-      if (countErrors(errors) > 0) return { ok: false, errors }
+  return db.transaction("rw", [db.employees, db.documents], async () => {
+    const errors = validateOrder(input)
+    if (countErrors(errors) > 0) return { ok: false, errors }
 
-      const now = Date.now()
-      const rows: IncrementRowForm[] = []
-      let updatedEmployees = 0
-      for (const row of input.rows.map(cleanRow)) {
-        const employee = row.employeeId
-          ? await db.employees.get(row.employeeId)
-          : await db.employees.where("pen").equals(row.pen).first()
-        rows.push(employee ? { ...row, employeeId: employee.id } : row)
-        const update = employee && employeeUpdate(employee, row, now)
-        if (update) {
-          await db.employees.put(update)
-          updatedEmployees++
-        }
+    const now = Date.now()
+    const rows: IncrementRowForm[] = []
+    let updatedEmployees = 0
+    for (const row of input.rows.map(cleanRow)) {
+      const employee = row.employeeId
+        ? await db.employees.get(row.employeeId)
+        : await db.employees.where("pen").equals(row.pen).first()
+      rows.push(employee ? { ...row, employeeId: employee.id } : row)
+      const update = employee && employeeUpdate(employee, row, now)
+      if (update) {
+        await db.employees.put(update)
+        updatedEmployees++
       }
-
-      const form: IncrementOrderForm = {
-        ...input,
-        fileNo: input.fileNo.trim(),
-        fileYear: input.fileYear.trim(),
-        subject: input.subject.trim(),
-        references: cleanLines(input.references),
-        copyTo: cleanLines(input.copyTo),
-        rows,
-      }
-      const existing = id ? await db.documents.get(id) : undefined
-      const count = rows.length
-      const document: SavedDocument = {
-        id: existing?.id ?? crypto.randomUUID(),
-        type: incrementOrderType,
-        title: `Annual increment ${orderFileNumber(form, profile)} · ${count} employee${count === 1 ? "" : "s"}`,
-        language: form.language,
-        data: form,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      }
-      await db.documents.put(document)
-      return { ok: true, document, updatedEmployees }
     }
-  )
+
+    const form: IncrementOrderForm = {
+      ...input,
+      office: {
+        name: trimText(input.office.name),
+        address: trimText(input.office.address),
+        place: trimText(input.office.place),
+        fileNumberPattern: input.office.fileNumberPattern,
+      },
+      officer: {
+        name: trimText(input.officer.name),
+        designation: trimText(input.officer.designation),
+      },
+      fileNo: input.fileNo.trim(),
+      fileYear: input.fileYear.trim(),
+      subject: input.subject.trim(),
+      references: cleanLines(input.references),
+      copyTo: cleanLines(input.copyTo),
+      rows,
+    }
+    const existing = id ? await db.documents.get(id) : undefined
+    const count = rows.length
+    const document: SavedDocument = {
+      id: existing?.id ?? crypto.randomUUID(),
+      type: incrementOrderType,
+      title: `Annual increment ${orderFileNumber(form)} · ${count} employee${count === 1 ? "" : "s"}`,
+      language: form.language,
+      data: form,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    await db.documents.put(document)
+    return { ok: true, document, updatedEmployees }
+  })
 }

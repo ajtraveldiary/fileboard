@@ -15,6 +15,7 @@ import {
   type IncrementRowForm,
 } from "@/lib/increment-order"
 import { incrementOrderDocument } from "@/lib/increment-order-document"
+import { emptyOfficeForm, emptyOfficerForm } from "@/lib/office-profile"
 
 const profile: OfficeProfile = {
   id: "default",
@@ -98,7 +99,7 @@ const cellText = (table: TableBlock, row: number, column: number) =>
 
 describe("the increment order document", () => {
   it("follows the MOP layout from heading to copy to", () => {
-    const model = incrementOrderDocument(order(), profile)
+    const model = incrementOrderDocument(order())
     expect(model.blocks.map((block) => block.type)).toEqual([
       "paragraph", // office name
       "paragraph", // address line 1
@@ -129,7 +130,7 @@ describe("the increment order document", () => {
   })
 
   it("fills the employee table with the worked-out figures", () => {
-    const table = find(incrementOrderDocument(order(), profile), "table")
+    const table = find(incrementOrderDocument(order()), "table")
     expect(table.columns).toHaveLength(7)
     expect(cellText(table, 0, 0)).toBe("1")
     expect(cellText(table, 0, 1)).toBe(
@@ -151,8 +152,7 @@ describe("the increment order document", () => {
           row({ nonQualifyingDays: "40" }),
           row({ pen: "654321", presentPay: "66800", gender: "male" }),
         ],
-      }),
-      profile
+      })
     )
     const table = find(model, "table")
     expect(cellText(table, 0, 1)).toMatch(
@@ -170,8 +170,7 @@ describe("the increment order document", () => {
       incrementOrderDocument(
         order({
           rows: [row({ nonQualifyingDays: "40", newPayOverride: "32700" })],
-        }),
-        profile
+        })
       ),
       "table"
     )
@@ -181,8 +180,13 @@ describe("the increment order document", () => {
 
   it("marks what is still missing", () => {
     const model = incrementOrderDocument(
-      order({ fileNo: "", subject: "", rows: [emptyRow()] }),
-      null
+      order({
+        office: emptyOfficeForm(),
+        officer: emptyOfficerForm(),
+        fileNo: "",
+        subject: "",
+        rows: [emptyRow()],
+      })
     )
     const fileLine = find(model, "split-line")
     expect(plainText(fileLine.left)).toBe("No. [file number]")
@@ -192,7 +196,7 @@ describe("the increment order document", () => {
   })
 
   it("writes the order in Malayalam", () => {
-    const model = incrementOrderDocument(order({}, "ml"), profile)
+    const model = incrementOrderDocument(order({}, "ml"))
     expect(model.language).toBe("ml")
     expect(texts(model)).toContain(
       "ജില്ലാ മെഡിക്കൽ ഓഫീസർ (ആരോഗ്യം), പാലക്കാട് അവർകളുടെ നടപടിക്രമം"

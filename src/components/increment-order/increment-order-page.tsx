@@ -62,13 +62,8 @@ function savedNotice(updatedEmployees: number) {
 }
 
 /** "Annual increment order A1-12-2026-DMO", the name of the PDF and Word files. */
-function orderExportName(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-) {
-  const number = form.fileNo.trim()
-    ? orderFileNumber(form, profile) || form.fileNo
-    : ""
+function orderExportName(form: IncrementOrderForm) {
+  const number = form.fileNo.trim() ? orderFileNumber(form) : ""
   return exportFileName("Annual increment order", number)
 }
 
@@ -129,10 +124,10 @@ function OrderEditor({
   // Set while moving to the saved order's address, so that is not blocked.
   const leaving = useRef(false)
 
-  const errors = validateOrder(form, profile)
+  const errors = validateOrder(form)
   const problems = countErrors(errors)
   const dirty = JSON.stringify(form) !== savedJson
-  const model = incrementOrderDocument(form, profile)
+  const model = incrementOrderDocument(form)
 
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -151,6 +146,10 @@ function OrderEditor({
     },
     []
   )
+  const patch = useCallback((changes: Partial<IncrementOrderForm>) => {
+    setForm((current) => ({ ...current, ...changes }))
+    setNotice(undefined)
+  }, [])
   const setRows = useCallback(
     (rows: IncrementOrderForm["rows"]) => set("rows", rows),
     [set]
@@ -197,12 +196,9 @@ function OrderEditor({
         }
         description="Sanction of annual increment for one or many employees. New pay and dates are worked out under the 11th Pay Revision; you can change them."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {dirty && <Badge variant="warning-light">Unsaved changes</Badge>}
-            <ExportMenu
-              model={model}
-              fileName={orderExportName(form, profile)}
-            />
+            <ExportMenu model={model} fileName={orderExportName(form)} />
             <Button
               variant="outline"
               onClick={() => setShowPreview((shown) => !shown)}
@@ -273,6 +269,7 @@ function OrderEditor({
           <OrderDetails
             form={form}
             set={set}
+            patch={patch}
             onLanguageChange={changeLanguage}
             profile={profile}
             errors={shownErrors.order}
@@ -344,12 +341,12 @@ export function IncrementOrderPage() {
   if (readId && saved?.type !== incrementOrderType) return <NotFoundPage />
 
   if (copyId && saved) {
-    const source = toIncrementOrderForm(saved.data)
+    const source = toIncrementOrderForm(saved.data, profile)
     return (
       <OrderEditor
         key={`copy-${copyId}`}
         initial={duplicateIncrementOrder(source, employees)}
-        copiedFrom={orderFileNumber(source, profile) || source.fileNo}
+        copiedFrom={orderFileNumber(source)}
         profile={profile}
         employees={employees}
       />
@@ -360,7 +357,9 @@ export function IncrementOrderPage() {
     <OrderEditor
       key={documentId ?? "new"}
       initial={
-        saved ? toIncrementOrderForm(saved.data) : newIncrementOrder(profile)
+        saved
+          ? toIncrementOrderForm(saved.data, profile)
+          : newIncrementOrder(profile)
       }
       documentId={documentId}
       profile={profile}

@@ -1,8 +1,4 @@
-import { Building2 } from "lucide-react"
-import { Link } from "react-router"
-
 import { LinesField } from "@/components/lines-field"
-import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import {
   Frame,
   FrameDescription,
@@ -10,25 +6,35 @@ import {
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
-import { SelectField } from "@/components/select-field"
+import { SuggestField, type Suggestion } from "@/components/suggest-field"
 import { TextField } from "@/components/text-field"
-import { buttonVariants } from "@/components/ui/button"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSet,
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import type { DocumentLanguage, OfficeProfile } from "@/lib/db"
-import { displayText } from "@/lib/employees"
+import type {
+  BilingualText,
+  DocumentLanguage,
+  Office,
+  OfficeProfile,
+  Officer,
+} from "@/lib/db"
 import {
   orderFileNumber,
+  pickedOffice,
+  pickedOfficer,
+  profileCopyTo,
+  typedOfficeName,
+  usesFileYear,
   type IncrementOrderForm,
   type OrderErrors,
 } from "@/lib/increment-order"
-import { findOffice, formatFileNumber } from "@/lib/office-profile"
+import { formatFileNumber } from "@/lib/office-profile"
 
 const languages: { value: DocumentLanguage; label: string }[] = [
   { value: "en", label: "English" },
@@ -40,17 +46,15 @@ type SetOrder = <K extends keyof IncrementOrderForm>(
   value: IncrementOrderForm[K]
 ) => void
 
+type PatchOrder = (changes: Partial<IncrementOrderForm>) => void
+
 /**
  * The office's file number pattern around the number, with the year filled
  * in: shown inside the file number input. Undefined when there is no pattern
  * or it is too long to sit beside the input.
  */
-function fileNumberParts(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-) {
-  const pattern =
-    profile && findOffice(profile, form.officeId)?.fileNumberPattern
+function fileNumberParts(form: IncrementOrderForm) {
+  const pattern = form.office.fileNumberPattern
   const at = pattern ? pattern.indexOf("{no}") : -1
   // A pattern with {no} twice prints the number twice: keep it as text.
   if (!pattern || at < 0 || pattern.includes("{no}", at + 4)) return undefined
@@ -61,66 +65,75 @@ function fileNumberParts(
   return { start: start || undefined, end: end || undefined }
 }
 
+/** Text in `lang`, else in the other language, for a dropdown entry. */
+function inLanguage(text: BilingualText, lang: DocumentLanguage) {
+  return text[lang].trim() || text.en.trim() || text.ml.trim()
+}
+
+const withText = (text: BilingualText, lang: DocumentLanguage, value: string) =>
+  ({ ...text, [lang]: value }) as BilingualText
+
 /** Language, office, officer, file number, date, subject, Read and Copy to. */
 export function OrderDetails({
   form,
   set,
+  patch,
   onLanguageChange,
   profile,
   errors,
 }: {
   form: IncrementOrderForm
   set: SetOrder
+  patch: PatchOrder
   onLanguageChange: (language: DocumentLanguage) => void
   profile: OfficeProfile | null
   errors: OrderErrors["order"]
 }) {
-  const offices = (profile?.offices ?? []).map((office) => ({
-    value: office.id,
-    label: displayText(office.name),
-  }))
-  const officers = (profile?.officers ?? []).map((officer) => ({
-    value: officer.id,
-    label: `${displayText(officer.name)}, ${displayText(officer.designation)}`,
-  }))
-  const fileNumber = orderFileNumber(form, profile)
-  const fileNumberAround = fileNumberParts(form, profile)
   const lang = form.language
+  const { office, officer } = form
+
+  const officeSuggestions: Suggestion<Office>[] = (profile?.offices ?? []).map(
+    (item) => ({
+      key: item.id,
+      text: inLanguage(item.name, lang),
+      detail: inLanguage(item.place, lang),
+      value: item,
+    })
+  )
+  const officerSuggestions: Suggestion<Officer>[] = (
+    profile?.officers ?? []
+  ).map((item) => ({
+    key: item.id,
+    text: inLanguage(item.name, lang),
+    detail: inLanguage(item.designation, lang),
+    value: item,
+  }))
+  const designationSuggestions: Suggestion<string>[] = [
+    ...new Set(
+      (profile?.officers ?? [])
+        .map((item) => item.designation[lang].trim())
+        .filter(Boolean)
+    ),
+  ].map((text) => ({ key: text, text, value: text }))
+
+  const hasPattern = office.fileNumberPattern !== ""
+  const fileNumber = orderFileNumber(form)
+  const fileNumberAround = fileNumberParts(form)
+  const nothingSaved =
+    officeSuggestions.length === 0 && officerSuggestions.length === 0
 
   return (
     <Frame>
       <FrameHeader>
         <FrameTitle>Order</FrameTitle>
         <FrameDescription>
-          Office, officer and the default lists come from the office profile.
-          Changes here are for this order only.
+          {nothingSaved
+            ? "Type the office and the officer who signs. Add them in Office profile to pick them next time."
+            : "Type the office and officer, or pick them from the office profile. Changes here are for this order only."}
         </FrameDescription>
       </FrameHeader>
       <FramePanel>
         <FieldGroup>
-          {(offices.length === 0 || officers.length === 0) && (
-            <Alert variant="warning">
-              <Building2 />
-              <AlertTitle>Set up the office profile first</AlertTitle>
-              <AlertDescription className="grid gap-2">
-                <span>
-                  An order needs the office it is issued from and the officer
-                  who signs it.
-                </span>
-                <Link
-                  to="/office"
-                  className={buttonVariants({
-                    variant: "outline",
-                    size: "sm",
-                    className: "w-fit",
-                  })}
-                >
-                  Open office profile
-                </Link>
-              </AlertDescription>
-            </Alert>
-          )}
-
           <Field>
             <FieldLabel id="order-language-label">Language</FieldLabel>
             <RadioGroup
@@ -145,64 +158,151 @@ export function OrderDetails({
             </RadioGroup>
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              id="order-office"
-              label="Issued from"
-              required
-              items={offices}
-              value={form.officeId}
-              error={errors.officeId}
-              placeholder="Pick the office"
-              onValueChange={(value) => set("officeId", value)}
+          <FieldSet className="gap-4">
+            <FieldLegend variant="label" className="mb-0">
+              Issued from
+            </FieldLegend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SuggestField
+                id="order-office-name"
+                label="Office name"
+                required
+                lang={lang}
+                placeholder={
+                  lang === "ml"
+                    ? "ജില്ലാ മെഡിക്കൽ ഓഫീസ്"
+                    : "District Medical Office"
+                }
+                value={office.name[lang]}
+                error={errors.officeName}
+                suggestions={officeSuggestions}
+                onPick={(picked) => patch(pickedOffice(picked))}
+                onValueChange={(text) =>
+                  patch(typedOfficeName(form, profile, text))
+                }
+              />
+              <TextField
+                id="order-office-place"
+                label="Place"
+                required
+                lang={lang}
+                autoComplete="off"
+                placeholder={lang === "ml" ? "കണ്ണൂർ" : "Kannur"}
+                value={office.place[lang]}
+                error={errors.officePlace}
+                onChange={(event) =>
+                  set("office", {
+                    ...office,
+                    place: withText(office.place, lang, event.target.value),
+                  })
+                }
+              />
+            </div>
+            <TextField
+              id="order-office-address"
+              label="Address"
+              description="Printed under the office name, one line each. Leave empty if not needed."
+              lang={lang}
+              multiline
+              rows={2}
+              value={office.address[lang]}
+              onChange={(event) =>
+                set("office", {
+                  ...office,
+                  address: withText(office.address, lang, event.target.value),
+                })
+              }
             />
-            <SelectField
-              id="order-officer"
-              label="Signed by"
-              required
-              items={officers}
-              value={form.officerId}
-              error={errors.officerId}
-              placeholder="Pick the officer"
-              onValueChange={(value) => set("officerId", value)}
-            />
-          </div>
+          </FieldSet>
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_8rem_1fr]">
+          <FieldSet className="gap-4">
+            <FieldLegend variant="label" className="mb-0">
+              Signed by
+            </FieldLegend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SuggestField
+                id="order-officer-name"
+                label="Officer's name"
+                required
+                lang={lang}
+                value={officer.name[lang]}
+                error={errors.officerName}
+                suggestions={officerSuggestions}
+                onPick={(picked) => patch(pickedOfficer(picked))}
+                onValueChange={(text) =>
+                  set("officer", {
+                    ...officer,
+                    name: withText(officer.name, lang, text),
+                  })
+                }
+              />
+              <SuggestField
+                id="order-officer-designation"
+                label="Designation"
+                required
+                lang={lang}
+                placeholder={
+                  lang === "ml"
+                    ? "ജില്ലാ മെഡിക്കൽ ഓഫീസർ"
+                    : "District Medical Officer"
+                }
+                value={officer.designation[lang]}
+                error={errors.officerDesignation}
+                suggestions={designationSuggestions}
+                onValueChange={(text) =>
+                  set("officer", {
+                    ...officer,
+                    designation: withText(officer.designation, lang, text),
+                  })
+                }
+              />
+            </div>
+          </FieldSet>
+
+          <div
+            className={
+              usesFileYear(form)
+                ? "grid gap-4 sm:grid-cols-[1fr_8rem_1fr]"
+                : "grid gap-4 sm:grid-cols-2"
+            }
+          >
             <TextField
               id="order-file-no"
               label="File number"
               required
               autoComplete="off"
-              placeholder="1234"
+              placeholder={hasPattern ? "1234" : "A1-1234/2026/DMO"}
               start={fileNumberAround?.start}
               end={fileNumberAround?.end}
               value={form.fileNo}
               error={errors.fileNo}
               description={
-                !fileNumberAround &&
-                fileNumber && (
+                hasPattern && !fileNumberAround && fileNumber ? (
                   <>
                     Prints as{" "}
                     <span className="font-medium text-foreground tabular-nums">
                       {fileNumber}
                     </span>
                   </>
+                ) : (
+                  !hasPattern && "The whole number, as it should print."
                 )
               }
               onChange={(event) => set("fileNo", event.target.value)}
             />
-            <TextField
-              id="order-file-year"
-              label="Year"
-              required
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="2026"
-              value={form.fileYear}
-              error={errors.fileYear}
-              onChange={(event) => set("fileYear", event.target.value)}
-            />
+            {usesFileYear(form) && (
+              <TextField
+                id="order-file-year"
+                label="Year"
+                required
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="2026"
+                value={form.fileYear}
+                error={errors.fileYear}
+                onChange={(event) => set("fileYear", event.target.value)}
+              />
+            )}
             <TextField
               id="order-date"
               label="Date of order"
@@ -240,17 +340,19 @@ export function OrderDetails({
           <LinesField
             label="Copy to"
             required
+            description={
+              profileCopyTo(profile, lang).length > 0
+                ? "Type a line, or pick one saved in the office profile."
+                : undefined
+            }
             lang={lang}
             lines={form.copyTo}
             onChange={(lines) => set("copyTo", lines)}
             error={errors.copyTo}
+            placeholder={lang === "ml" ? "പകർപ്പ്" : "Copy to"}
+            suggestions={profileCopyTo(profile, lang)}
             addLabel="Add line"
           />
-          {form.copyTo.length === 0 && !errors.copyTo && (
-            <FieldDescription className="-mt-4">
-              The office profile has no “Copy to” lines in this language.
-            </FieldDescription>
-          )}
         </FieldGroup>
       </FramePanel>
     </Frame>

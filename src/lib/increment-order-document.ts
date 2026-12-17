@@ -10,7 +10,7 @@
  */
 
 import { formatDate, isIsoDate } from "@/lib/dates"
-import type { DocumentLanguage, OfficeProfile } from "@/lib/db"
+import type { DocumentLanguage } from "@/lib/db"
 import {
   missing,
   orMissing,
@@ -26,7 +26,6 @@ import {
   type IncrementOrderForm,
   type IncrementRowForm,
 } from "@/lib/increment-order"
-import { findOffice, findOfficer } from "@/lib/office-profile"
 import { formatRupees, getScale } from "@/lib/pay-scales"
 
 interface Wording {
@@ -226,25 +225,18 @@ function boldOrMissing(value: string, what: string) {
 }
 
 /** The order as it will be printed. */
-export function incrementOrderDocument(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null
-): DocModel {
+export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
   const { language } = form
   const words = wording[language]
   const gaps = words.gaps
-  const office = profile ? findOffice(profile, form.officeId) : undefined
-  const officer = profile ? findOfficer(profile, form.officerId) : undefined
+  const { office, officer } = form
   const one = form.rows.length === 1
   const female = one && form.rows[0].gender === "female"
 
-  const officeName = orMissing(office?.name[language] ?? "", gaps.office)
-  const place = orMissing(office?.place[language] ?? "", gaps.place)
-  const officerName = orMissing(officer?.name[language] ?? "", gaps.officer)
-  const designation = orMissing(
-    officer?.designation[language] ?? "",
-    gaps.designation
-  )
+  const officeName = orMissing(office.name[language], gaps.office)
+  const place = orMissing(office.place[language], gaps.place)
+  const officerName = orMissing(officer.name[language], gaps.officer)
+  const designation = orMissing(officer.designation[language], gaps.designation)
 
   const blocks: DocBlock[] = [
     {
@@ -254,7 +246,7 @@ export function incrementOrderDocument(
       bold: true,
     },
   ]
-  const address = office?.address[language].trim()
+  const address = office.address[language].trim()
   if (address) {
     for (const line of address.split("\n").filter((text) => text.trim())) {
       blocks.push({
@@ -296,7 +288,7 @@ export function incrementOrderDocument(
     })
   }
 
-  const fileNumber = form.fileNo.trim() ? orderFileNumber(form, profile) : ""
+  const fileNumber = form.fileNo.trim() ? orderFileNumber(form) : ""
   blocks.push(
     {
       type: "split-line",

@@ -23,7 +23,7 @@ export interface SavedEntry {
   employees: string[]
   /** PENs, for the search. */
   pens: string[]
-  /** Gaps the document would print with, after office profile changes. */
+  /** Gaps the document would print with. */
   gaps: number
 }
 
@@ -42,18 +42,18 @@ export function savedEntry(
       gaps: 0,
     }
   }
-  const form = toIncrementOrderForm(document.data)
+  const form = toIncrementOrderForm(document.data, profile)
   const language = form.language
   return {
     id: document.id,
     document,
-    fileNumber: orderFileNumber(form, profile) || form.fileNo || document.title,
+    fileNumber: orderFileNumber(form) || form.fileNo || document.title,
     orderDate: form.orderDate,
     employees: form.rows.map(
       (row) => row.name[language] || row.name.en || row.name.ml || row.pen
     ),
     pens: form.rows.map((row) => row.pen),
-    gaps: countMissing(incrementOrderDocument(form, profile)),
+    gaps: countMissing(incrementOrderDocument(form)),
   }
 }
 

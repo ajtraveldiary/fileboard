@@ -11,17 +11,22 @@ import {
   isDueBy,
   newIncrementOrder,
   orderFileNumber,
+  pickedOffice,
+  pickedOfficer,
   rowFigures,
   rowFromEmployee,
   saveIncrementOrder,
   switchLanguage,
   toIncrementOrderForm,
+  typedOfficeName,
+  usesFileYear,
   validateOrder,
   validateRow,
   type IncrementOrderForm,
   type IncrementRowForm,
 } from "@/lib/increment-order"
 import {
+  emptyOfficeForm,
   getOfficeProfile,
   saveCopyToLine,
   saveOffice,
@@ -118,11 +123,45 @@ describe("a new order", () => {
     expect(edited.copyTo).toEqual(["Own line"])
   })
 
-  it("fills the file number pattern", () => {
-    expect(orderFileNumber(order(), profile)).toBe("A1-1234/2026/DMO")
-    expect(orderFileNumber(order({ fileNo: "" }), profile)).toBe(
-      "A1-…/2026/DMO"
+  it("copies the profile's office and officer into the order", () => {
+    const form = newIncrementOrder(profile, "en")
+    expect(form.office.name.en).toBe("District Medical Office (Health)")
+    expect(form.office.fileNumberPattern).toBe("A1-{no}/{year}/DMO")
+    expect(form.officer.designation.en).toBe(
+      "District Medical Officer (Health)"
     )
+  })
+
+  it("starts with an empty office and officer without a profile", () => {
+    const form = newIncrementOrder(null, "en")
+    expect(form.officeId).toBe("")
+    expect(form.office.name.en).toBe("")
+    expect(form.officerId).toBe("")
+  })
+
+  it("fills the file number pattern", () => {
+    expect(orderFileNumber(order())).toBe("A1-1234/2026/DMO")
+    expect(orderFileNumber(order({ fileNo: "" }))).toBe("A1-…/2026/DMO")
+  })
+
+  it("uses the typed number as it is for a typed office", () => {
+    const form = order({
+      officeId: "",
+      office: { ...emptyOfficeForm(), name: { en: "PHC Kongad", ml: "" } },
+      fileNo: " B2-77/2026 ",
+    })
+    expect(orderFileNumber(form)).toBe("B2-77/2026")
+    expect(usesFileYear(form)).toBe(false)
+  })
+
+  it("reads an order saved before it kept its own office from the profile", () => {
+    const form = toIncrementOrderForm(
+      { officeId: "office-1", officerId: "officer-1", fileNo: "9" },
+      profile
+    )
+    expect(form.office.place.en).toBe("Palakkad")
+    expect(form.officer.name.en).toBe("Dr. A. B. Kumar")
+    expect(orderFileNumber(form)).toBe(`A1-9/${form.fileYear}/DMO`)
   })
 
   it("reads an older saved order with missing fields", () => {
@@ -202,20 +241,81 @@ describe("validateRow", () => {
 
 describe("validateOrder", () => {
   it("accepts a complete order", () => {
-    expect(countErrors(validateOrder(order(), profile))).toBe(0)
+    expect(countErrors(validateOrder(order()))).toBe(0)
   })
 
-  it("names what the office profile lacks for a Malayalam order", () => {
-    const errors = validateOrder(order({ language: "ml", rows: [] }), profile)
-    expect(errors.order.officerId).toMatch(/in Malayalam/)
-    expect(errors.order.officeId).toBeUndefined()
+  it("names what is missing in Malayalam", () => {
+    const errors = validateOrder(order({ language: "ml", rows: [] }))
+    expect(errors.order.officerName).toMatch(/in Malayalam/)
+    expect(errors.order.officerDesignation).toMatch(/in Malayalam/)
+    expect(errors.order.officeName).toBeUndefined()
     expect(errors.order.rows).toBe("Add at least one employee.")
   })
 
   it("needs an office and officer", () => {
-    const errors = validateOrder(order(), null)
-    expect(errors.order.officeId).toBeDefined()
-    expect(errors.order.officerId).toBeDefined()
+    const errors = validateOrder({
+      ...newIncrementOrder(null, "en"),
+      fileNo: "1",
+      rows: [row()],
+    }).order
+    expect(errors.officeName).toBeDefined()
+    expect(errors.officePlace).toBeDefined()
+    expect(errors.officerName).toBeDefined()
+    expect(errors.officerDesignation).toBeDefined()
+    // A typed office has no year box.
+    expect(errors.fileYear).toBeUndefined()
+  })
+})
+
+describe("typing the office", () => {
+  it("keeps the picked office's pattern while its name is unchanged", () => {
+    const typed = typedOfficeName(
+      order(),
+      profile,
+      "District Medical Office (Health)"
+    )
+    expect(typed.office.fileNumberPattern).toBe("A1-{no}/{year}/DMO")
+  })
+
+  it("makes another name a typed office with no file number pattern", () => {
+    const form = order()
+    const typed = typedOfficeName(form, profile, "PHC Kongad")
+    expect(typed.office.name.en).toBe("PHC Kongad")
+    expect(typed.office.fileNumberPattern).toBe("")
+    // The other details stay for the clerk to change.
+    expect(typed.office.place.en).toBe("Palakkad")
+    // A typo fixed back brings the pattern back.
+    const fixed = typedOfficeName(
+      { ...form, ...typed },
+      profile,
+      "District Medical Office (Health)"
+    )
+    expect(fixed.office.fileNumberPattern).toBe("A1-{no}/{year}/DMO")
+  })
+
+  it("keeps the pattern while adding a missing Malayalam name", () => {
+    const form = order({
+      language: "ml",
+      office: {
+        ...order().office,
+        name: { en: "District Medical Office (Health)", ml: "" },
+      },
+    })
+    const typed = typedOfficeName(
+      form,
+      {
+        ...profile,
+        offices: [{ ...profile.offices[0], name: form.office.name }],
+      },
+      "ജില്ലാ മെഡിക്കൽ ഓഫീസ്"
+    )
+    expect(typed.office.name.ml).toBe("ജില്ലാ മെഡിക്കൽ ഓഫീസ്")
+    expect(typed.office.fileNumberPattern).toBe("A1-{no}/{year}/DMO")
+  })
+
+  it("copies a picked office and officer", () => {
+    expect(pickedOffice(profile.offices[0]).office.place.ml).toBe("പാലക്കാട്")
+    expect(pickedOfficer(profile.officers[0]).officerId).toBe("officer-1")
   })
 })
 
