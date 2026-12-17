@@ -198,6 +198,8 @@ export function CopyToTab({ entries }: { entries: CopyToEntry[] }) {
     <>
       <RecordTable
         records={entries}
+        title="Copy to list"
+        noun={{ one: "line", many: "lines" }}
         columns={tableColumns}
         addLabel="New line"
         addIcon={<Plus />}

@@ -131,6 +131,8 @@ export function OfficersTab({
     <>
       <RecordTable
         records={officers}
+        title="All issuing officers"
+        noun={{ one: "officer", many: "officers" }}
         columns={tableColumns}
         search={search}
         addLabel="New officer"

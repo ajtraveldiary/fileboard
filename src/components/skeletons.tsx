@@ -68,7 +68,7 @@ export function OfficeProfileSkeleton({ rows = 3 }: { rows?: number }) {
           <Skeleton key={index} className="h-5 w-24" />
         ))}
       </div>
-      <TableFrameSkeleton cells={cells} rows={rows} />
+      <TableFrameSkeleton cells={cells} rows={rows} titled />
     </LoadingRegion>
   )
 }

@@ -528,55 +528,59 @@ export function RecordTable<T extends { id: string }, F>({
                 {buttons}
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                {search && (
-                  <InputGroup className="w-64">
-                    <InputGroupAddon>
-                      <Search />
-                    </InputGroupAddon>
-                    <InputGroupInput
-                      type="search"
-                      aria-label={search.label}
-                      placeholder={search.placeholder}
-                      value={query}
-                      onChange={(event) => {
-                        setQuery(event.target.value)
+            {/* With a title, the buttons sit beside it, so a table with no
+                search or filter needs no toolbar row. */}
+            {(!title || search || filter) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {search && (
+                    <InputGroup className="w-64">
+                      <InputGroupAddon>
+                        <Search />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="search"
+                        aria-label={search.label}
+                        placeholder={search.placeholder}
+                        value={query}
+                        onChange={(event) => {
+                          setQuery(event.target.value)
+                          resetPage()
+                        }}
+                      />
+                      {query && (
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label="Clear search"
+                            onClick={() => {
+                              setQuery("")
+                              resetPage()
+                            }}
+                          >
+                            <X />
+                          </InputGroupButton>
+                        </InputGroupAddon>
+                      )}
+                    </InputGroup>
+                  )}
+                  {filter?.controls}
+                  {narrowed && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setQuery("")
+                        filter?.clear()
                         resetPage()
                       }}
-                    />
-                    {query && (
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupButton
-                          size="icon-xs"
-                          aria-label="Clear search"
-                          onClick={() => {
-                            setQuery("")
-                            resetPage()
-                          }}
-                        >
-                          <X />
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    )}
-                  </InputGroup>
-                )}
-                {filter?.controls}
-                {narrowed && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setQuery("")
-                      filter?.clear()
-                      resetPage()
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                )}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+                {!title && buttons}
               </div>
-              {!title && buttons}
-            </div>
+            )}
           </FrameHeader>
           <FramePanel className="p-0">
             <DataGridContainer className="rounded-none border-0">

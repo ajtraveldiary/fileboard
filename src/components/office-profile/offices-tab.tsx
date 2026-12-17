@@ -196,6 +196,8 @@ export function OfficesTab({
     <>
       <RecordTable
         records={offices}
+        title="All offices"
+        noun={{ one: "office", many: "offices" }}
         columns={tableColumns}
         search={search}
         addLabel="New office"
