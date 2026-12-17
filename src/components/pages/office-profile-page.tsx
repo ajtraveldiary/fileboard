@@ -13,6 +13,7 @@ import { useState } from "react"
 import { useBeforeUnload, useBlocker } from "react-router"
 
 import { PageHeader } from "@/components/page-header"
+import { OfficeProfileSkeleton } from "@/components/skeletons"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { Button } from "@/components/ui/button"
@@ -42,7 +43,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import type {
@@ -646,10 +646,7 @@ export function OfficeProfilePage() {
         description="Saved once and used in every order, in English and Malayalam."
       />
       {saved === undefined ? (
-        <div className="grid gap-4">
-          <Skeleton className="h-28" />
-          <Skeleton className="h-96" />
-        </div>
+        <OfficeProfileSkeleton />
       ) : (
         <OfficeProfileForm saved={saved} />
       )}

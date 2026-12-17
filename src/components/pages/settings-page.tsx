@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
   getPersistence,
@@ -62,7 +63,7 @@ function LocalDataCard() {
             <div key={label} className="space-y-1">
               <dt className="text-xs text-muted-foreground">{label}</dt>
               <dd className="text-2xl font-semibold tabular-nums">
-                {value ?? "–"}
+                {value ?? <Skeleton className="h-8 w-10" />}
               </dd>
             </div>
           ))}
@@ -112,9 +113,13 @@ function PersistenceCard() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Badge variant={state === "persisted" ? "success" : "secondary"}>
-          {state ? persistenceText[state] : "Checking…"}
-        </Badge>
+        {state ? (
+          <Badge variant={state === "persisted" ? "success" : "secondary"}>
+            {persistenceText[state]}
+          </Badge>
+        ) : (
+          <Skeleton className="h-5 w-24 rounded-full" />
+        )}
       </CardContent>
       {state === "not-persisted" && (
         <CardFooter>

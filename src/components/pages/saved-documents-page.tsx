@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Archive } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
+import { DocumentListSkeleton } from "@/components/skeletons"
 import {
   Card,
   CardDescription,
@@ -15,7 +16,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { getDocumentType } from "@/lib/document-types"
 import { listDocuments } from "@/lib/storage"
 
@@ -35,7 +35,7 @@ export function SavedDocumentsPage() {
       />
 
       {documents === undefined ? (
-        <Skeleton className="h-24" />
+        <DocumentListSkeleton />
       ) : documents.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
