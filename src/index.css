@@ -213,6 +213,14 @@
     display: none !important;
   }
 
+  /* The inset sidebar variant lifts the page into a rounded card. */
+  [data-slot="sidebar-inset"] {
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
   .a4-page {
     width: auto;
     min-height: 0;

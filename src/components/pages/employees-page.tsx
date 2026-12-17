@@ -8,10 +8,11 @@ import { useTable } from "@tanstack/react-table"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   Check,
-  Filter,
+  Layers,
   Pencil,
   Search,
   Trash2,
+  User,
   UserPlus,
   X,
 } from "lucide-react"
@@ -26,9 +27,9 @@ import {
   type ReactNode,
 } from "react"
 
+import { NumberInput } from "@/components/number-input"
 import { PageHeader } from "@/components/page-header"
 import { EmployeeTableSkeleton } from "@/components/skeletons"
-import { Badge } from "@/components/reui/badge"
 import {
   DataGrid,
   DataGridContainer,
@@ -39,9 +40,16 @@ import { DataGridColumnHeader } from "@/components/reui/data-grid/data-grid-colu
 import { DataGridPagination } from "@/components/reui/data-grid/data-grid-pagination"
 import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area"
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
+import {
+  createFilterQuery,
+  Filters,
+  flattenFilterConditions,
+  type FilterField,
+  type FilterQuery,
+} from "@/components/reui/filters/filters"
+import type { FilterCondition } from "@/components/reui/filters/filters-query"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogClose,
@@ -73,7 +81,6 @@ import {
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
-  PopoverTrigger,
 } from "@/components/ui/popover"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
@@ -110,9 +117,6 @@ const scaleItems = getScales().map((scale) => ({
 
 /** Scale choices in the form, with a way back to "not entered". */
 const scaleFormItems = [{ value: "", label: "Not entered" }, ...scaleItems]
-
-/** Scale filter choices; "" finds employees whose scale is not entered. */
-const scaleFilterItems = [...scaleItems, { value: "", label: "Not entered" }]
 
 function matches(employee: Employee, query: string) {
   const text = [
@@ -492,70 +496,73 @@ const columns: ColumnDef<DataGridFeatures, EmployeeRow>[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// Toolbar filter.
+// Toolbar filters (ReUI Filters). "Not entered" is the "is empty" condition.
 
-function CheckboxFilter<T extends string>({
-  label,
-  options,
-  counts,
-  selected,
-  onChange,
-}: {
-  label: string
-  options: { value: T; label: string }[]
-  counts: Partial<Record<T, number>>
-  selected: T[]
-  onChange: (selected: T[]) => void
-}) {
-  const shown = options.filter((option) => counts[option.value])
+/** Filter fields, offering only the values some employee has. */
+function filterFields(
+  scaleCounts: Record<string, number>,
+  genderCounts: Record<string, number>
+): FilterField[] {
+  const countText = (count = 0) => `${count} employee${count === 1 ? "" : "s"}`
 
-  return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="outline" />}>
-        <Filter />
-        {label}
-        {selected.length > 0 && (
-          <Badge size="sm" variant="info-outline">
-            {selected.length}
-          </Badge>
-        )}
-      </PopoverTrigger>
-      <PopoverContent className="w-60" align="start">
-        <div className="text-xs font-medium text-muted-foreground">{label}</div>
-        {/* Padding holds the checkboxes' enlarged hit area, which would
-            otherwise overflow the list and show a scrollbar. */}
-        <div className="-my-2 grid max-h-72 gap-3 overflow-y-auto py-2">
-          {shown.map((option) => {
-            const id = `filter-${label}-${option.value || "none"}`
-            return (
-              <div key={option.value} className="flex items-center gap-2.5">
-                <Checkbox
-                  id={id}
-                  checked={selected.includes(option.value)}
-                  onCheckedChange={(checked) =>
-                    onChange(
-                      checked
-                        ? [...selected, option.value]
-                        : selected.filter((value) => value !== option.value)
-                    )
-                  }
-                />
-                <Label
-                  htmlFor={id}
-                  className="flex grow items-center justify-between gap-1.5 font-normal"
-                >
-                  {option.label}
-                  <span className="text-muted-foreground tabular-nums">
-                    {counts[option.value]}
-                  </span>
-                </Label>
-              </div>
-            )
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
+  return [
+    {
+      id: "scale",
+      label: "Scale",
+      icon: <Layers />,
+      type: "select",
+      defaultOperator: "is_any_of",
+      options: scaleItems
+        .filter((item) => scaleCounts[item.value])
+        .map((item) => ({
+          ...item,
+          description: countText(scaleCounts[item.value]),
+        })),
+    },
+    {
+      id: "gender",
+      label: "Gender",
+      icon: <User />,
+      type: "select",
+      defaultOperator: "is",
+      searchable: false,
+      options: genderItems.map((item) => ({
+        ...item,
+        description: countText(genderCounts[item.value]),
+      })),
+    },
+  ]
+}
+
+const filterValue: Record<string, (employee: Employee) => string> = {
+  scale: (employee) => employee.scaleCode,
+  gender: (employee) => employee.gender,
+}
+
+function matchesCondition(employee: Employee, condition: FilterCondition) {
+  const value = filterValue[condition.field]?.(employee) ?? ""
+  const picked = condition.values as string[]
+  let result: boolean
+  switch (condition.operator) {
+    case "is":
+    case "is_any_of":
+      // A condition with nothing picked yet filters nothing.
+      result = picked.length === 0 || picked.includes(value)
+      break
+    case "is_not":
+    case "is_none_of":
+      result = !picked.includes(value)
+      break
+    case "empty":
+      result = value === ""
+      break
+    case "not_empty":
+      result = value !== ""
+      break
+    default:
+      result = true
+  }
+  return condition.negated ? !result : result
 }
 
 // ---------------------------------------------------------------------------
@@ -763,18 +770,18 @@ function EmployeeFormBody({
             </Select>
             {errors.scaleCode && <FieldError>{errors.scaleCode}</FieldError>}
           </Field>
-          <TextField
-            id="employee-pay"
-            label="Basic pay (Rs)"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={100}
-            placeholder="31100"
-            value={form.presentPay}
-            error={errors.presentPay}
-            onChange={(event) => set("presentPay", event.target.value)}
-          />
+          <Field data-invalid={errors.presentPay ? true : undefined}>
+            <FieldLabel htmlFor="employee-pay">Basic pay (Rs)</FieldLabel>
+            <NumberInput
+              id="employee-pay"
+              step={100}
+              placeholder="31,100"
+              value={form.presentPay}
+              invalid={!!errors.presentPay}
+              onValueChange={(value) => set("presentPay", value)}
+            />
+            {errors.presentPay && <FieldError>{errors.presentPay}</FieldError>}
+          </Field>
           <TextField
             id="employee-last-increment"
             label="Last increment"
@@ -1061,7 +1068,9 @@ function EmployeeTable({
   onEdit: (employee: Employee) => void
 }) {
   const [query, setQuery] = useState("")
-  const [scaleFilter, setScaleFilter] = useState<string[]>([])
+  const [filterQuery, setFilterQuery] = useState<FilterQuery>(() =>
+    createFilterQuery()
+  )
   const [sorting, setSorting] = useState<SortingState>([])
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -1079,17 +1088,23 @@ function EmployeeTable({
   // The employee being added in the new row at the top, if any.
   const [draft, setDraft] = useState<Draft | null>(null)
 
+  const conditions = useMemo(
+    () => flattenFilterConditions(filterQuery),
+    [filterQuery]
+  )
+
   const rows = useMemo(
     () =>
       employees
         .filter(
           (employee) =>
             matches(employee, query.trim()) &&
-            (scaleFilter.length === 0 ||
-              scaleFilter.includes(employee.scaleCode))
+            conditions.every((condition) =>
+              matchesCondition(employee, condition)
+            )
         )
         .map((employee): EmployeeRow => ({ id: employee.id, employee })),
-    [employees, query, scaleFilter]
+    [employees, query, conditions]
   )
 
   const adding = draft !== null
@@ -1128,12 +1143,15 @@ function EmployeeTable({
     cancel: () => setDraft(null),
   }
 
-  const scaleCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
+  const fields = useMemo(() => {
+    const scaleCounts: Record<string, number> = {}
+    const genderCounts: Record<string, number> = {}
     for (const employee of employees) {
-      counts[employee.scaleCode] = (counts[employee.scaleCode] ?? 0) + 1
+      scaleCounts[employee.scaleCode] =
+        (scaleCounts[employee.scaleCode] ?? 0) + 1
+      genderCounts[employee.gender] = (genderCounts[employee.gender] ?? 0) + 1
     }
-    return counts
+    return filterFields(scaleCounts, genderCounts)
   }, [employees])
 
   // The popup shows the saved record, so an edit shows up in it at once.
@@ -1157,7 +1175,7 @@ function EmployeeTable({
     onSortingChange: setSorting,
   })
 
-  const filtered = query.trim() !== "" || scaleFilter.length > 0
+  const filtered = query.trim() !== "" || filterQuery.rules.length > 0
 
   return (
     <DraftContext value={draftApi}>
@@ -1219,13 +1237,11 @@ function EmployeeTable({
                   </InputGroupAddon>
                 )}
               </InputGroup>
-              <CheckboxFilter
-                label="Scale"
-                options={scaleFilterItems}
-                counts={scaleCounts}
-                selected={scaleFilter}
-                onChange={(value) => {
-                  setScaleFilter(value)
+              <Filters
+                fields={fields}
+                query={filterQuery}
+                onQueryChange={(next) => {
+                  setFilterQuery(next)
                   resetPage()
                 }}
               />
@@ -1234,7 +1250,7 @@ function EmployeeTable({
                   variant="ghost"
                   onClick={() => {
                     setQuery("")
-                    setScaleFilter([])
+                    setFilterQuery(createFilterQuery())
                     resetPage()
                   }}
                 >

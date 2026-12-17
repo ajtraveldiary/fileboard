@@ -1,27 +1,43 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { db } from "@/lib/db"
+import { db, type OfficeProfile } from "@/lib/db"
 import {
-  emptyOfficeProfile,
-  findOfficer,
+  addSuggestedCopyTo,
+  deleteCopyToLine,
+  deleteOffice,
+  deleteOfficer,
+  emptyOfficeForm,
   fileNumberPatternProblem,
+  findOffice,
+  findOfficer,
   formatFileNumber,
   getOfficeProfile,
   missingProfileFields,
-  newCopyToEntry,
-  newOfficer,
-  saveOfficeProfile,
-  toProfileInput,
-  type OfficeProfileInput,
+  moveCopyToLine,
+  saveCopyToLine,
+  saveOffice,
+  saveOfficer,
+  setDefaultOffice,
+  setDefaultOfficer,
+  suggestedCopyTo,
+  type OfficeForm,
 } from "@/lib/office-profile"
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()))
 })
 
-function officer(en: string, ml: string) {
+function officeForm(en: string, ml = ""): OfficeForm {
   return {
-    ...newOfficer(),
+    name: { en, ml },
+    address: { en: "", ml: "" },
+    place: { en: "Palakkad", ml: "പാലക്കാട്" },
+    fileNumberPattern: "A1-{no}/{year}/DMO",
+  }
+}
+
+function officerForm(en: string, ml = "") {
+  return {
     name: { en, ml },
     designation: {
       en: "District Medical Officer (Health)",
@@ -30,145 +46,205 @@ function officer(en: string, ml: string) {
   }
 }
 
-function filledProfile(): OfficeProfileInput {
-  const dmo = officer("Dr. A. B. Kumar", "ഡോ. എ. ബി. കുമാർ")
-  return {
-    officeName: {
-      en: "Office of the District Medical Officer (Health)",
-      ml: "ജില്ലാ മെഡിക്കൽ ഓഫീസ് (ആരോഗ്യം)",
-    },
-    address: { en: "", ml: "" },
-    place: { en: "Palakkad", ml: "പാലക്കാട്" },
-    officers: [dmo],
-    defaultOfficerId: dmo.id,
-    fileNumberPattern: "A1-{no}/{year}/DMO",
-    copyTo: [newCopyToEntry({ en: "Stock file", ml: "സ്റ്റോക്ക് ഫയൽ" })],
-  }
+async function profile() {
+  const saved = await getOfficeProfile()
+  if (!saved) throw new Error("no profile saved")
+  return saved
 }
 
-describe("office profile storage", () => {
+async function filledProfile(): Promise<OfficeProfile> {
+  await saveOffice(officeForm("DMO Office", "ഡി.എം.ഒ ഓഫീസ്"))
+  await saveOfficer(officerForm("Dr. A. B. Kumar", "ഡോ. എ. ബി. കുമാർ"))
+  await saveCopyToLine({ en: "Stock file", ml: "സ്റ്റോക്ക് ഫയൽ" })
+  return profile()
+}
+
+describe("offices", () => {
   it("is null before anything is saved", async () => {
     expect(await getOfficeProfile()).toBeNull()
   })
 
-  it("saves and loads the profile, Malayalam included", async () => {
-    const input = filledProfile()
-    await saveOfficeProfile(input)
+  it("adds offices to the one record; the first is the default", async () => {
+    const first = await saveOffice(officeForm("DMO Office"))
+    await saveOffice(officeForm("Taluk Hospital"))
 
-    const loaded = await getOfficeProfile()
-    expect(loaded && toProfileInput(loaded)).toEqual(input)
+    const saved = await profile()
     expect(await db.officeProfile.count()).toBe(1)
+    expect(saved.offices.map((office) => office.name.en)).toEqual([
+      "DMO Office",
+      "Taluk Hospital",
+    ])
+    expect(first.ok && saved.defaultOfficeId).toBe(first.ok && first.value.id)
   })
 
-  it("overwrites the one record on a second save", async () => {
-    await saveOfficeProfile(filledProfile())
-    await saveOfficeProfile({
-      ...filledProfile(),
-      place: { en: "Thrissur", ml: "തൃശ്ശൂർ" },
+  it("changes an office in place and trims spaces", async () => {
+    const added = await saveOffice(officeForm("DMO Office"))
+    if (!added.ok) throw new Error("not saved")
+    await saveOffice(
+      {
+        ...officeForm("  DMO Office, Palakkad  "),
+        fileNumberPattern: " B2-{no} ",
+      },
+      added.value.id
+    )
+
+    const { offices } = await profile()
+    expect(offices).toHaveLength(1)
+    expect(offices[0].name.en).toBe("DMO Office, Palakkad")
+    expect(offices[0].fileNumberPattern).toBe("B2-{no}")
+  })
+
+  it("refuses an office with no name or a bad pattern", async () => {
+    const result = await saveOffice({
+      ...emptyOfficeForm(),
+      fileNumberPattern: "A1/{year}",
     })
-
-    expect(await db.officeProfile.count()).toBe(1)
-    expect((await getOfficeProfile())?.place.ml).toBe("തൃശ്ശൂർ")
+    expect(result.ok).toBe(false)
+    expect(!result.ok && Object.keys(result.errors)).toEqual([
+      "name",
+      "fileNumberPattern",
+    ])
+    expect(await getOfficeProfile()).toBeNull()
   })
 
-  it("trims spaces and drops empty copy-to lines", async () => {
-    const input = filledProfile()
-    input.officeName.en = "  Office  "
-    input.fileNumberPattern = " A1-{no}/{year} "
-    input.copyTo.push(newCopyToEntry({ en: "  ", ml: "" }))
+  it("moves the default to the first office left when it is deleted", async () => {
+    await saveOffice(officeForm("DMO Office"))
+    const second = await saveOffice(officeForm("Taluk Hospital"))
+    if (!second.ok) throw new Error("not saved")
+    await setDefaultOffice(second.value.id)
+    expect((await profile()).defaultOfficeId).toBe(second.value.id)
 
-    const saved = await saveOfficeProfile(input)
-    expect(saved.officeName.en).toBe("Office")
-    expect(saved.fileNumberPattern).toBe("A1-{no}/{year}")
-    expect(saved.copyTo).toHaveLength(1)
+    await deleteOffice(second.value.id)
+    const saved = await profile()
+    expect(saved.defaultOfficeId).toBe(saved.offices[0].id)
+
+    await deleteOffice(saved.offices[0].id)
+    expect((await profile()).defaultOfficeId).toBe("")
+  })
+
+  it("finds the picked office, or the default", async () => {
+    await saveOffice(officeForm("DMO Office"))
+    const second = await saveOffice(officeForm("Taluk Hospital"))
+    if (!second.ok) throw new Error("not saved")
+    const saved = await profile()
+
+    expect(findOffice(saved, second.value.id)?.name.en).toBe("Taluk Hospital")
+    expect(findOffice(saved)?.name.en).toBe("DMO Office")
+    expect(findOffice(saved, "gone")?.name.en).toBe("DMO Office")
   })
 })
 
 describe("officers", () => {
-  it("saves several officers and the default", async () => {
-    const input = filledProfile()
-    const deputy = officer("Dr. C. D. Nair", "ഡോ. സി. ഡി. നായർ")
-    input.officers.push(deputy)
-    input.defaultOfficerId = deputy.id
+  it("adds officers; the first is the default until another is made it", async () => {
+    await saveOfficer(officerForm("Dr. A. B. Kumar"))
+    const deputy = await saveOfficer(officerForm("Dr. C. D. Nair"))
+    if (!deputy.ok) throw new Error("not saved")
 
-    const saved = await saveOfficeProfile(input)
-    expect(saved.officers.map((o) => o.name.en)).toEqual([
-      "Dr. A. B. Kumar",
-      "Dr. C. D. Nair",
-    ])
-    expect(saved.defaultOfficerId).toBe(deputy.id)
+    let saved = await profile()
+    expect(findOfficer(saved)?.name.en).toBe("Dr. A. B. Kumar")
+
+    await setDefaultOfficer(deputy.value.id)
+    saved = await profile()
+    expect(findOfficer(saved)?.name.en).toBe("Dr. C. D. Nair")
+    expect(findOfficer(saved, "gone")?.name.en).toBe("Dr. C. D. Nair")
   })
 
-  it("drops blank officers and moves the default to the first one left", async () => {
-    const input = filledProfile()
-    const blank = newOfficer()
-    input.officers.push(blank)
-    input.defaultOfficerId = blank.id
-
-    const saved = await saveOfficeProfile(input)
-    expect(saved.officers).toHaveLength(1)
-    expect(saved.defaultOfficerId).toBe(saved.officers[0].id)
-  })
-
-  it("has no default when there are no officers", async () => {
-    const saved = await saveOfficeProfile({
-      ...filledProfile(),
-      officers: [newOfficer()],
+  it("needs a name and a designation", async () => {
+    const result = await saveOfficer({
+      name: { en: " ", ml: "" },
+      designation: { en: "", ml: "" },
     })
+    expect(!result.ok && Object.keys(result.errors)).toEqual([
+      "name",
+      "designation",
+    ])
+  })
+
+  it("has no default when the last officer is deleted", async () => {
+    const only = await saveOfficer(officerForm("Dr. A. B. Kumar"))
+    if (!only.ok) throw new Error("not saved")
+    await deleteOfficer(only.value.id)
+
+    const saved = await profile()
     expect(saved.officers).toEqual([])
     expect(saved.defaultOfficerId).toBe("")
   })
+})
 
-  it("finds the picked officer, or the default", () => {
-    const profile = filledProfile()
-    const deputy = officer("Dr. C. D. Nair", "ഡോ. സി. ഡി. നായർ")
-    profile.officers.push(deputy)
+describe("copy to lines", () => {
+  it("adds, changes, moves and deletes lines in order", async () => {
+    await addSuggestedCopyTo()
+    const extra = await saveCopyToLine({ en: " Section A1 ", ml: "" })
+    if (!extra.ok) throw new Error("not saved")
 
-    expect(findOfficer(profile, deputy.id)).toBe(deputy)
-    expect(findOfficer(profile)?.name.en).toBe("Dr. A. B. Kumar")
-    expect(findOfficer(profile, "gone")?.name.en).toBe("Dr. A. B. Kumar")
+    let lines = (await profile()).copyTo
+    expect(lines.map((line) => line.en)).toEqual([
+      ...suggestedCopyTo.map((text) => text.en),
+      "Section A1",
+    ])
+
+    await moveCopyToLine(extra.value.id, -1)
+    await saveCopyToLine({ en: "Section B1", ml: "" }, extra.value.id)
+    await deleteCopyToLine(lines[0].id)
+    lines = (await profile()).copyTo
+    expect(lines.map((line) => line.en)).toEqual([
+      suggestedCopyTo[1].en,
+      "Section B1",
+      suggestedCopyTo[2].en,
+    ])
+  })
+
+  it("does not move a line past either end", async () => {
+    const line = await saveCopyToLine({ en: "Stock file", ml: "" })
+    if (!line.ok) throw new Error("not saved")
+    await moveCopyToLine(line.value.id, -1)
+    await moveCopyToLine(line.value.id, 1)
+    expect((await profile()).copyTo).toHaveLength(1)
+  })
+
+  it("refuses an empty line", async () => {
+    expect((await saveCopyToLine({ en: " ", ml: "" })).ok).toBe(false)
   })
 })
 
 describe("missingProfileFields", () => {
-  it("lists everything required on an empty profile", () => {
-    const missing = missingProfileFields(emptyOfficeProfile(), "en")
-    expect(missing).toEqual([
-      "Office name",
-      "Place",
-      "Issuing officers",
-      "File number pattern",
-    ])
-  })
-
-  it("is empty when a language is complete, address being optional", () => {
-    expect(missingProfileFields(filledProfile(), "en")).toEqual([])
-    expect(missingProfileFields(filledProfile(), "ml")).toEqual([])
-  })
-
-  it("needs every officer complete in the order's language", () => {
-    const profile = filledProfile()
-    profile.officers.push(officer("Dr. C. D. Nair", ""))
-
-    expect(missingProfileFields(profile, "en")).toEqual([])
-    expect(missingProfileFields(profile, "ml")).toEqual(["Issuing officers"])
-  })
-
-  it("checks each language on its own", () => {
-    const profile = filledProfile()
-    profile.place.ml = ""
-    profile.copyTo[0].ml = ""
-
-    expect(missingProfileFields(profile, "en")).toEqual([])
-    expect(missingProfileFields(profile, "ml")).toEqual([
-      "Place",
+  it("lists everything when nothing is saved", () => {
+    expect(missingProfileFields(null, "en")).toEqual([
+      "Office",
+      "Issuing officer",
       "Copy to list",
     ])
   })
 
-  it("needs at least one copy-to line", () => {
-    const profile = { ...filledProfile(), copyTo: [] }
-    expect(missingProfileFields(profile, "en")).toEqual(["Copy to list"])
+  it("is empty when a language is complete, address being optional", async () => {
+    const saved = await filledProfile()
+    expect(missingProfileFields(saved, "en")).toEqual([])
+    expect(missingProfileFields(saved, "ml")).toEqual([])
+  })
+
+  it("checks each language on its own", async () => {
+    await saveOffice(officeForm("DMO Office"))
+    await saveOfficer(officerForm("Dr. A. B. Kumar"))
+    await saveCopyToLine({ en: "Stock file", ml: "" })
+    const saved = await profile()
+
+    expect(missingProfileFields(saved, "en")).toEqual([])
+    expect(missingProfileFields(saved, "ml")).toEqual([
+      "Office name",
+      "Officer's name or designation",
+      "Copy to list",
+    ])
+  })
+
+  it("checks the default office only", async () => {
+    await saveOffice({ ...officeForm("DMO Office"), fileNumberPattern: "" })
+    await saveOffice(officeForm("Taluk Hospital"))
+    await saveOfficer(officerForm("Dr. A. B. Kumar"))
+    await saveCopyToLine({ en: "Stock file", ml: "" })
+
+    expect(missingProfileFields(await profile(), "en")).toEqual([
+      "File number pattern",
+    ])
   })
 })
 

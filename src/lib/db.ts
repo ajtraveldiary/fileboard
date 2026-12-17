@@ -20,18 +20,27 @@ export interface Officer {
   designation: BilingualText
 }
 
-/** The office's details, reused in every order. One record, id "default". */
-export interface OfficeProfile {
-  id: "default"
-  officeName: BilingualText
+/** An office an order can be issued from: its heading and file numbers. */
+export interface Office {
+  id: string
+  name: BilingualText
   address: BilingualText
   place: BilingualText
+  /** File/order number with `{no}` and `{year}` placeholders, e.g. "A1-{no}/{year}/DMO". */
+  fileNumberPattern: string
+}
+
+/** Offices, officers and "Copy to" lines, reused in every order. One record, id "default". */
+export interface OfficeProfile {
+  id: "default"
+  /** Offices orders can be issued from; each order picks one. */
+  offices: Office[]
+  /** The office picked on a new order, unless the clerk picks another. */
+  defaultOfficeId: string
   /** Officers who can issue orders; each order picks one. */
   officers: Officer[]
   /** The officer picked on a new order, unless the clerk picks another. */
   defaultOfficerId: string
-  /** File/order number with `{no}` and `{year}` placeholders, e.g. "A1-{no}/{year}/DMO". */
-  fileNumberPattern: string
   copyTo: CopyToEntry[]
   updatedAt: number
 }
@@ -144,5 +153,36 @@ db.version(4)
       .modify((employee) => {
         employee.gender ??= ""
         employee.dateOfBirth ??= ""
+      })
+  )
+
+// v5: the one office became a list of offices, each with its own file
+// number pattern.
+db.version(5)
+  .stores({ ...stores, employees: "id, pen" })
+  .upgrade((tx) =>
+    tx
+      .table("officeProfile")
+      .toCollection()
+      .modify((profile) => {
+        if (profile.offices) return
+        const blank = { en: "", ml: "" }
+        const office: Office = {
+          id: crypto.randomUUID(),
+          name: profile.officeName ?? blank,
+          address: profile.address ?? blank,
+          place: profile.place ?? blank,
+          fileNumberPattern: profile.fileNumberPattern ?? "",
+        }
+        const filled =
+          [office.name, office.address, office.place].some(
+            (text) => text.en || text.ml
+          ) || office.fileNumberPattern !== ""
+        profile.offices = filled ? [office] : []
+        profile.defaultOfficeId = filled ? office.id : ""
+        delete profile.officeName
+        delete profile.address
+        delete profile.place
+        delete profile.fileNumberPattern
       })
   )

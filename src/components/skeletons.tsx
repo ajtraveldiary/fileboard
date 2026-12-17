@@ -4,7 +4,6 @@
  */
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
 
 function repeat(count: number) {
   return Array.from({ length: count }, (_, index) => index)
@@ -36,31 +35,22 @@ function CardHeaderSkeleton() {
   )
 }
 
-/** A label above an input, side by side in English and Malayalam. */
-function BilingualFieldSkeleton({ tall = false }: { tall?: boolean }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Skeleton className="h-4 w-28" />
-      <div className="grid gap-2 sm:grid-cols-2">
-        {repeat(2).map((index) => (
-          <Skeleton
-            key={index}
-            className={cn("w-full", tall ? "h-16" : "h-8")}
-          />
-        ))}
-      </div>
-    </div>
+/** The office profile: readiness card, tabs and a table. */
+export function OfficeProfileSkeleton({ rows = 3 }: { rows?: number }) {
+  const cells = (
+    <>
+      <Skeleton className="h-4 flex-1" />
+      <Skeleton className="hidden h-4 w-28 shrink-0 sm:block" />
+      <Skeleton className="hidden h-4 w-36 shrink-0 md:block" />
+    </>
   )
-}
 
-/** The office profile form: readiness, office, officers, file number, copy to. */
-export function OfficeProfileSkeleton() {
   return (
     <LoadingRegion label="Loading office profile" className="grid gap-4">
       <Card size="sm">
         <CardHeaderSkeleton />
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          {repeat(4).map((index) => (
+          {repeat(2).map((index) => (
             <div key={index} className="flex items-center gap-2">
               <Skeleton className="size-4 shrink-0 rounded-full" />
               <Skeleton className="h-4 w-40" />
@@ -68,23 +58,27 @@ export function OfficeProfileSkeleton() {
           ))}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeaderSkeleton />
-        <CardContent className="grid gap-5">
-          {repeat(4).map((index) => (
-            <BilingualFieldSkeleton key={index} tall={index === 3} />
+      <div className="flex gap-4">
+        {repeat(3).map((index) => (
+          <Skeleton key={index} className="h-5 w-24" />
+        ))}
+      </div>
+      <div className="space-y-4">
+        <Skeleton className="h-8 w-full max-w-sm" />
+        <div className="overflow-hidden rounded-lg border">
+          <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
+            {cells}
+          </div>
+          {repeat(rows).map((index) => (
+            <div
+              key={index}
+              className="flex items-center gap-6 border-b px-4 py-3 last:border-b-0"
+            >
+              {cells}
+            </div>
           ))}
-        </CardContent>
-      </Card>
-      {repeat(2).map((index) => (
-        <Card key={index}>
-          <CardHeaderSkeleton />
-          <CardContent className="grid gap-5">
-            <BilingualFieldSkeleton />
-            <Skeleton className="h-8 w-32" />
-          </CardContent>
-        </Card>
-      ))}
+        </div>
+      </div>
     </LoadingRegion>
   )
 }

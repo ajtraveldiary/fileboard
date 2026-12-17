@@ -1,6 +1,7 @@
 import { CircleAlert, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 
+import { NumberInput } from "@/components/number-input"
 import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
@@ -217,15 +218,12 @@ export function PayCalculatorPage() {
 
               <Field>
                 <FieldLabel htmlFor="present-pay">Present basic pay</FieldLabel>
-                <Input
+                <NumberInput
                   id="present-pay"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
                   step={100}
-                  placeholder="23000"
+                  placeholder="23,000"
                   value={form.presentPay}
-                  onChange={(event) => set("presentPay", event.target.value)}
+                  onValueChange={(value) => set("presentPay", value)}
                 />
               </Field>
 
@@ -250,16 +248,11 @@ export function PayCalculatorPage() {
                 <FieldLabel htmlFor="non-qualifying">
                   Non-qualifying days
                 </FieldLabel>
-                <Input
+                <NumberInput
                   id="non-qualifying"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
                   placeholder="0"
                   value={form.nonQualifyingDays}
-                  onChange={(event) =>
-                    set("nonQualifyingDays", event.target.value)
-                  }
+                  onValueChange={(value) => set("nonQualifyingDays", value)}
                 />
                 <FieldDescription>
                   Days since the last increment that do not count, such as LWA.

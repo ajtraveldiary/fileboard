@@ -18,15 +18,18 @@ import { getOfficeProfile } from "@/lib/office-profile"
 
 function OfficeProfileNotice() {
   const profile = useLiveQuery(getOfficeProfile)
-  if (profile !== null) return null
+  // Hidden while loading, and once an office is saved.
+  if (profile === undefined || (profile && profile.offices.length > 0)) {
+    return null
+  }
 
   return (
     <Alert variant="info" className="mb-6">
       <Building2 />
       <AlertTitle>Set up your office profile first</AlertTitle>
       <AlertDescription>
-        Office name, issuing officer, file number and "Copy to" list are entered
-        once and used in every order.{" "}
+        Office, issuing officer and "Copy to" list are entered once and used in
+        every order.{" "}
         <Link to="/office" className="font-medium underline underline-offset-4">
           Open office profile
         </Link>

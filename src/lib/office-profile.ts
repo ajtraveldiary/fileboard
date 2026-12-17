@@ -3,50 +3,238 @@ import {
   type BilingualText,
   type CopyToEntry,
   type DocumentLanguage,
+  type Office,
   type OfficeProfile,
   type Officer,
 } from "@/lib/db"
 
-export type OfficeProfileInput = Omit<OfficeProfile, "id" | "updatedAt">
+/** What the office form collects. */
+export type OfficeForm = Omit<Office, "id">
 
-/** Text fields of the profile that come in English and Malayalam. */
-export type BilingualField = "officeName" | "address" | "place"
+/** What the officer form collects. */
+export type OfficerForm = Omit<Officer, "id">
 
-export const bilingualFields: {
-  key: BilingualField
-  label: string
-  required: boolean
-}[] = [
-  { key: "officeName", label: "Office name", required: true },
-  { key: "address", label: "Address", required: false },
-  { key: "place", label: "Place", required: true },
-]
+/** What a "Copy to" line form collects. */
+export type CopyToForm = BilingualText
+
+export type FormErrors<F> = Partial<Record<keyof F, string>>
+
+export type SaveResult<T, F> =
+  { ok: true; value: T } | { ok: false; errors: FormErrors<F> }
 
 const blank = (): BilingualText => ({ en: "", ml: "" })
 
-export function newOfficer(): Officer {
-  return { id: crypto.randomUUID(), name: blank(), designation: blank() }
+const trim = (text: BilingualText): BilingualText => ({
+  en: text.en.trim(),
+  ml: text.ml.trim(),
+})
+
+const isBlank = (text: BilingualText) => !text.en.trim() && !text.ml.trim()
+
+const hasErrors = (errors: object) => Object.keys(errors).length > 0
+
+export function emptyOfficeForm(): OfficeForm {
+  return {
+    name: blank(),
+    address: blank(),
+    place: blank(),
+    fileNumberPattern: "",
+  }
 }
 
-function isBlankOfficer(officer: Officer) {
-  return [officer.name, officer.designation].every(
-    (text) => !text.en.trim() && !text.ml.trim()
+export function emptyOfficerForm(): OfficerForm {
+  return { name: blank(), designation: blank() }
+}
+
+export function emptyCopyToForm(): CopyToForm {
+  return blank()
+}
+
+export function toOfficeForm(office: Office): OfficeForm {
+  return {
+    name: office.name,
+    address: office.address,
+    place: office.place,
+    fileNumberPattern: office.fileNumberPattern,
+  }
+}
+
+export function toOfficerForm(officer: Officer): OfficerForm {
+  return { name: officer.name, designation: officer.designation }
+}
+
+export function validateOffice(form: OfficeForm): FormErrors<OfficeForm> {
+  const errors: FormErrors<OfficeForm> = {}
+  if (isBlank(form.name)) errors.name = "Enter the office name."
+  const problem = fileNumberPatternProblem(form.fileNumberPattern)
+  if (problem) errors.fileNumberPattern = problem
+  return errors
+}
+
+export function validateOfficer(form: OfficerForm): FormErrors<OfficerForm> {
+  const errors: FormErrors<OfficerForm> = {}
+  if (isBlank(form.name)) errors.name = "Enter the officer's name."
+  if (isBlank(form.designation)) errors.designation = "Enter the designation."
+  return errors
+}
+
+export function validateCopyTo(form: CopyToForm): FormErrors<CopyToForm> {
+  return isBlank(form) ? { en: "Enter the line in English or Malayalam." } : {}
+}
+
+/** The saved profile, or null when the office has not saved one yet. */
+export async function getOfficeProfile(): Promise<OfficeProfile | null> {
+  return (await db.officeProfile.get("default")) ?? null
+}
+
+function emptyProfile(): OfficeProfile {
+  return {
+    id: "default",
+    offices: [],
+    defaultOfficeId: "",
+    officers: [],
+    defaultOfficerId: "",
+    copyTo: [],
+    updatedAt: 0,
+  }
+}
+
+/** Reads the profile (or a new one), changes it and saves it, in one go. */
+function changeProfile(change: (profile: OfficeProfile) => OfficeProfile) {
+  return db.transaction("rw", db.officeProfile, async () => {
+    const current = (await getOfficeProfile()) ?? emptyProfile()
+    const next = { ...change(current), updatedAt: Date.now() }
+    await db.officeProfile.put(next)
+    return next
+  })
+}
+
+/** Keeps `id` as the default if it is still in `items`, else the first one. */
+function keepDefault(items: { id: string }[], id: string) {
+  return items.some((item) => item.id === id) ? id : (items[0]?.id ?? "")
+}
+
+/** Puts `item` in place of the one with its id, or adds it at the end. */
+function upsert<T extends { id: string }>(items: T[], item: T) {
+  return items.some((current) => current.id === item.id)
+    ? items.map((current) => (current.id === item.id ? item : current))
+    : [...items, item]
+}
+
+// ---------------------------------------------------------------------------
+// Offices.
+
+/**
+ * Adds an office, or changes the one with `id`. The first office becomes the
+ * default.
+ */
+export async function saveOffice(
+  form: OfficeForm,
+  id?: string
+): Promise<SaveResult<Office, OfficeForm>> {
+  const errors = validateOffice(form)
+  if (hasErrors(errors)) return { ok: false, errors }
+
+  const office: Office = {
+    id: id ?? crypto.randomUUID(),
+    name: trim(form.name),
+    address: trim(form.address),
+    place: trim(form.place),
+    fileNumberPattern: form.fileNumberPattern.trim(),
+  }
+  await changeProfile((profile) => {
+    const offices = upsert(profile.offices, office)
+    return {
+      ...profile,
+      offices,
+      defaultOfficeId: keepDefault(offices, profile.defaultOfficeId),
+    }
+  })
+  return { ok: true, value: office }
+}
+
+/** Removes an office. If it was the default, the first one left becomes it. */
+export async function deleteOffice(id: string) {
+  await changeProfile((profile) => {
+    const offices = profile.offices.filter((office) => office.id !== id)
+    return {
+      ...profile,
+      offices,
+      defaultOfficeId: keepDefault(offices, profile.defaultOfficeId),
+    }
+  })
+}
+
+export async function setDefaultOffice(id: string) {
+  await changeProfile((profile) => ({ ...profile, defaultOfficeId: id }))
+}
+
+/** The office an order picks: `id` if it is in the list, else the default. */
+export function findOffice(profile: OfficeProfile, id?: string) {
+  return (
+    profile.offices.find((office) => office.id === id) ??
+    profile.offices.find((office) => office.id === profile.defaultOfficeId)
   )
 }
 
+// ---------------------------------------------------------------------------
+// Officers.
+
+/**
+ * Adds an officer, or changes the one with `id`. The first officer becomes
+ * the default.
+ */
+export async function saveOfficer(
+  form: OfficerForm,
+  id?: string
+): Promise<SaveResult<Officer, OfficerForm>> {
+  const errors = validateOfficer(form)
+  if (hasErrors(errors)) return { ok: false, errors }
+
+  const officer: Officer = {
+    id: id ?? crypto.randomUUID(),
+    name: trim(form.name),
+    designation: trim(form.designation),
+  }
+  await changeProfile((profile) => {
+    const officers = upsert(profile.officers, officer)
+    return {
+      ...profile,
+      officers,
+      defaultOfficerId: keepDefault(officers, profile.defaultOfficerId),
+    }
+  })
+  return { ok: true, value: officer }
+}
+
+/** Removes an officer. If it was the default, the first one left becomes it. */
+export async function deleteOfficer(id: string) {
+  await changeProfile((profile) => {
+    const officers = profile.officers.filter((officer) => officer.id !== id)
+    return {
+      ...profile,
+      officers,
+      defaultOfficerId: keepDefault(officers, profile.defaultOfficerId),
+    }
+  })
+}
+
+export async function setDefaultOfficer(id: string) {
+  await changeProfile((profile) => ({ ...profile, defaultOfficerId: id }))
+}
+
 /** The officer an order picks: `id` if it is in the list, else the default. */
-export function findOfficer(profile: OfficeProfileInput, id?: string) {
+export function findOfficer(profile: OfficeProfile, id?: string) {
   return (
     profile.officers.find((officer) => officer.id === id) ??
     profile.officers.find((officer) => officer.id === profile.defaultOfficerId)
   )
 }
 
-export function newCopyToEntry(text: BilingualText = { en: "", ml: "" }) {
-  return { id: crypto.randomUUID(), ...text } satisfies CopyToEntry
-}
+// ---------------------------------------------------------------------------
+// "Copy to" lines.
 
-/** Starting "Copy to" lines for a new profile. Drafts: the office edits them. */
+/** Usual "Copy to" lines, offered while the list is empty. The office edits them. */
 export const suggestedCopyTo: BilingualText[] = [
   {
     en: "The Sub Treasury Officer concerned",
@@ -59,105 +247,89 @@ export const suggestedCopyTo: BilingualText[] = [
   { en: "Stock file / Office copy", ml: "സ്റ്റോക്ക് ഫയൽ / ഓഫീസ് കോപ്പി" },
 ]
 
-export function emptyOfficeProfile(): OfficeProfileInput {
-  const officer = newOfficer()
-  return {
-    officeName: blank(),
-    address: blank(),
-    place: blank(),
-    officers: [officer],
-    defaultOfficerId: officer.id,
-    fileNumberPattern: "",
-    copyTo: suggestedCopyTo.map((text) => newCopyToEntry(text)),
-  }
+/** Adds a line at the end of the list, or changes the one with `id`. */
+export async function saveCopyToLine(
+  form: CopyToForm,
+  id?: string
+): Promise<SaveResult<CopyToEntry, CopyToForm>> {
+  const errors = validateCopyTo(form)
+  if (hasErrors(errors)) return { ok: false, errors }
+
+  const entry: CopyToEntry = { id: id ?? crypto.randomUUID(), ...trim(form) }
+  await changeProfile((profile) => ({
+    ...profile,
+    copyTo: upsert(profile.copyTo, entry),
+  }))
+  return { ok: true, value: entry }
 }
 
-export function toProfileInput(profile: OfficeProfile): OfficeProfileInput {
-  return {
-    officeName: profile.officeName,
-    address: profile.address,
-    place: profile.place,
-    officers: profile.officers,
-    defaultOfficerId: profile.defaultOfficerId,
-    fileNumberPattern: profile.fileNumberPattern,
-    copyTo: profile.copyTo,
-  }
+/** Adds the suggested lines at the end of the list. */
+export async function addSuggestedCopyTo() {
+  await changeProfile((profile) => ({
+    ...profile,
+    copyTo: [
+      ...profile.copyTo,
+      ...suggestedCopyTo.map((text) => ({ id: crypto.randomUUID(), ...text })),
+    ],
+  }))
 }
 
-/** The saved profile, or null when the office has not saved one yet. */
-export async function getOfficeProfile(): Promise<OfficeProfile | null> {
-  return (await db.officeProfile.get("default")) ?? null
+export async function deleteCopyToLine(id: string) {
+  await changeProfile((profile) => ({
+    ...profile,
+    copyTo: profile.copyTo.filter((entry) => entry.id !== id),
+  }))
 }
 
-/**
- * Saves the profile, trimming spaces and dropping empty officers and "Copy to"
- * lines. If the default officer was dropped, the first officer becomes default.
- */
-export async function saveOfficeProfile(input: OfficeProfileInput) {
-  const trim = (text: BilingualText) => ({
-    en: text.en.trim(),
-    ml: text.ml.trim(),
+/** Moves a line one place up (-1) or down (1). */
+export async function moveCopyToLine(id: string, by: -1 | 1) {
+  await changeProfile((profile) => {
+    const copyTo = [...profile.copyTo]
+    const from = copyTo.findIndex((entry) => entry.id === id)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= copyTo.length) return profile
+    ;[copyTo[from], copyTo[to]] = [copyTo[to], copyTo[from]]
+    return { ...profile, copyTo }
   })
-
-  const officers = input.officers
-    .map((officer) => ({
-      id: officer.id,
-      name: trim(officer.name),
-      designation: trim(officer.designation),
-    }))
-    .filter((officer) => !isBlankOfficer(officer))
-  const defaultOfficerId = officers.some(
-    (officer) => officer.id === input.defaultOfficerId
-  )
-    ? input.defaultOfficerId
-    : (officers[0]?.id ?? "")
-
-  const profile: OfficeProfile = {
-    id: "default",
-    officeName: trim(input.officeName),
-    address: trim(input.address),
-    place: trim(input.place),
-    officers,
-    defaultOfficerId,
-    fileNumberPattern: input.fileNumberPattern.trim(),
-    copyTo: input.copyTo
-      .map((entry) => ({ id: entry.id, ...trim(entry) }))
-      .filter((entry) => entry.en || entry.ml),
-    updatedAt: Date.now(),
-  }
-  await db.officeProfile.put(profile)
-  return profile
 }
 
+// ---------------------------------------------------------------------------
+// Readiness.
+
 /**
- * What an order in `language` still needs from the profile, as field labels.
- * Empty when the profile is ready for that language.
+ * What an order in `language` still needs from the profile, as short labels.
+ * Checks the default office and officer; empty when the profile is ready.
  */
 export function missingProfileFields(
-  profile: OfficeProfileInput,
+  profile: OfficeProfile | null,
   language: DocumentLanguage
 ) {
-  const missing = bilingualFields
-    .filter(({ key, required }) => required && !profile[key][language].trim())
-    .map(({ label }) => label)
-
-  const officers = profile.officers.filter((o) => !isBlankOfficer(o))
-  const incomplete = (officer: Officer) =>
-    !officer.name[language].trim() || !officer.designation[language].trim()
-  if (officers.length === 0 || officers.some(incomplete)) {
-    missing.push("Issuing officers")
+  const missing: string[] = []
+  const office = profile && findOffice(profile)
+  if (!office) {
+    missing.push("Office")
+  } else {
+    if (!office.name[language]) missing.push("Office name")
+    if (!office.place[language]) missing.push("Place")
+    if (!office.fileNumberPattern) missing.push("File number pattern")
   }
 
-  if (!profile.fileNumberPattern.trim()) missing.push("File number pattern")
+  const officer = profile && findOfficer(profile)
+  if (!officer) {
+    missing.push("Issuing officer")
+  } else if (!officer.name[language] || !officer.designation[language]) {
+    missing.push("Officer's name or designation")
+  }
 
-  const copyTo = profile.copyTo.filter(
-    (entry) => entry.en.trim() || entry.ml.trim()
-  )
-  if (copyTo.length === 0 || copyTo.some((entry) => !entry[language].trim())) {
+  const copyTo = profile?.copyTo ?? []
+  if (copyTo.length === 0 || copyTo.some((entry) => !entry[language])) {
     missing.push("Copy to list")
   }
   return missing
 }
+
+// ---------------------------------------------------------------------------
+// File numbers.
 
 /** Fills `{no}` and `{year}` in a file number pattern. */
 export function formatFileNumber(

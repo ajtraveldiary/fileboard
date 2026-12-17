@@ -1,7 +1,8 @@
 # Using UI components
 
 - Build every screen from what is already installed. Check these folders first:
-  - `src/components/reui/`: ReUI widgets (data-grid/, stepper, date-selector, badge, alert, frame, file-type)
+  - `src/components/reui/`: ReUI widgets (data-grid/, filters/, cascader/, number-field, stepper, date-selector, badge, alert, frame, file-type)
+  - `src/components/number-input.tsx`: ReUI number field with − / + steppers for whole numbers (pay, days)
   - `src/components/ui/`: shadcn Base UI primitives (button, input, card, dialog, tabs, popover, calendar, select, ...)
   - `src/hooks/`: use-file-upload, use-copy-to-clipboard, use-mobile
 - Prefer the ReUI version when both exist (for example `@/components/reui/badge` over a shadcn badge).

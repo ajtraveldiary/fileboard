@@ -97,3 +97,68 @@ describe("database upgrade to v4", () => {
     expect(employee?.presentPay).toBe(31100)
   })
 })
+
+describe("database upgrade to v5", () => {
+  it("moves the one office into the offices list", async () => {
+    db.close()
+    await Dexie.delete("fileboard")
+
+    const v4 = new Dexie("fileboard")
+    v4.version(4).stores({
+      officeProfile: "id",
+      employees: "id, pen",
+      documents: "id, type, updatedAt",
+    })
+    await v4.table("officeProfile").put({
+      id: "default",
+      officeName: { en: "DMO Office", ml: "ഡി.എം.ഒ ഓഫീസ്" },
+      address: { en: "", ml: "" },
+      place: { en: "Palakkad", ml: "പാലക്കാട്" },
+      officers: [],
+      defaultOfficerId: "",
+      fileNumberPattern: "A1-{no}/{year}",
+      copyTo: [],
+      updatedAt: 1,
+    })
+    v4.close()
+
+    await db.open()
+    const profile = await db.officeProfile.get("default")
+
+    expect(profile?.offices).toHaveLength(1)
+    expect(profile?.offices[0].name.ml).toBe("ഡി.എം.ഒ ഓഫീസ്")
+    expect(profile?.offices[0].fileNumberPattern).toBe("A1-{no}/{year}")
+    expect(profile?.defaultOfficeId).toBe(profile?.offices[0].id)
+    expect(profile).not.toHaveProperty("officeName")
+    expect(profile).not.toHaveProperty("fileNumberPattern")
+  })
+
+  it("leaves the list empty when no office was filled", async () => {
+    db.close()
+    await Dexie.delete("fileboard")
+
+    const v4 = new Dexie("fileboard")
+    v4.version(4).stores({
+      officeProfile: "id",
+      employees: "id, pen",
+      documents: "id, type, updatedAt",
+    })
+    await v4.table("officeProfile").put({
+      id: "default",
+      officeName: { en: "", ml: "" },
+      address: { en: "", ml: "" },
+      place: { en: "", ml: "" },
+      officers: [],
+      defaultOfficerId: "",
+      fileNumberPattern: "",
+      copyTo: [],
+      updatedAt: 1,
+    })
+    v4.close()
+
+    await db.open()
+    const profile = await db.officeProfile.get("default")
+    expect(profile?.offices).toEqual([])
+    expect(profile?.defaultOfficeId).toBe("")
+  })
+})
