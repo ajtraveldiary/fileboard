@@ -207,6 +207,45 @@
   .doc-missing {
     @apply rounded-sm bg-warning/25 px-0.5 font-normal text-paper-foreground/60 italic print:bg-transparent;
   }
+
+  /* The document editor (text-editor/): blocks drawn as doc-view.tsx draws
+     them. Lines of "Read:" are numbered when there is more than one, and the
+     "Copy to" lines after their title always are. */
+  .doc-editor .doc-lines:has(> :nth-child(2)),
+  .doc-editor .doc-titled-list {
+    counter-reset: doc-line;
+  }
+
+  .doc-editor .doc-lines:has(> :nth-child(2)) > *,
+  .doc-editor .doc-titled-list > :not(:first-child) {
+    position: relative;
+    padding-left: 7mm;
+    counter-increment: doc-line;
+  }
+
+  .doc-editor .doc-lines:has(> :nth-child(2)) > *::before,
+  .doc-editor .doc-titled-list > :not(:first-child)::before {
+    content: counter(doc-line) ".";
+    position: absolute;
+    left: 0;
+  }
+
+  .doc-editor .doc-titled-list > :not(:first-child) {
+    margin-left: 12mm;
+  }
+
+  .doc-editor .doc-split > :last-child {
+    text-align: right;
+  }
+
+  .doc-editor .doc-table th {
+    font-size: 9pt;
+    font-weight: 700;
+  }
+
+  .doc-editor .doc-table .selectedCell {
+    @apply bg-primary/10;
+  }
 }
 
 @page {

@@ -81,15 +81,16 @@ function runs(content: InlineText, style: RunStyle = {}): ParagraphChild[] {
   return content.map((part) => {
     const text = typeof part === "string" ? part : part.text
     const gap = typeof part !== "string" && part.missing
-    const bold = style.bold || (typeof part !== "string" && part.bold)
+    const run = typeof part === "string" ? { text } : part
+    const bold = style.bold || run.bold
     return new TextRun({
       text,
       bold: bold && !gap ? true : undefined,
-      underline: style.underline ? {} : undefined,
+      underline: style.underline || run.underline ? {} : undefined,
       size: style.size,
       sizeComplexScript: style.size ? malayalamSize(style.size) : undefined,
       // A gap stays easy to find in Word, so it can be filled in there.
-      italics: gap || undefined,
+      italics: gap || run.italic || undefined,
       highlight: gap ? HighlightColor.YELLOW : undefined,
     })
   })

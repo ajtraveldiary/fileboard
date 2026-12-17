@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from "dexie"
 
+import type { DocModel } from "@/lib/doc-blocks"
+
 export type DocumentLanguage = "en" | "ml"
 
 /** The same text in English and Malayalam. */
@@ -80,6 +82,11 @@ export interface SavedDocument {
   title: string
   language: DocumentLanguage
   data: unknown
+  /**
+   * The text as edited by hand in the editor. When set, the preview, PDF
+   * and Word file use it instead of the text made from `data`.
+   */
+  edited?: DocModel
   createdAt: number
   updatedAt: number
 }

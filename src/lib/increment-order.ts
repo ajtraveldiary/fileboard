@@ -1004,6 +1004,8 @@ export async function saveIncrementOrder(
       title: `Annual increment ${orderFileNumber(form)} · ${count} employee${count === 1 ? "" : "s"}`,
       language: form.language,
       data: form,
+      // Text edited by hand stays until it is rebuilt from the form.
+      ...(existing?.edited && { edited: existing.edited }),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }

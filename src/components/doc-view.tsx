@@ -23,7 +23,12 @@ function Text({ content }: { content: InlineText }) {
     ) : (
       <span
         key={index}
-        className={cn(part.bold && "font-bold", part.missing && "doc-missing")}
+        className={cn(
+          part.bold && "font-bold",
+          part.italic && "italic",
+          part.underline && "underline underline-offset-4",
+          part.missing && "doc-missing"
+        )}
       >
         {part.text}
       </span>

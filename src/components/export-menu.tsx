@@ -118,7 +118,7 @@ export function ExportMenu({
             </DialogTitle>
             <DialogDescription>
               Gaps show in the file in brackets, such as [file number]. Fill
-              them in the form first, or download now and fill them by hand.
+              them first, or download now and fill them in the file.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

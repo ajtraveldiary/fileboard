@@ -5,6 +5,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FilePen,
   RotateCcw,
   Save,
 } from "lucide-react"
@@ -38,6 +39,8 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import type { DocumentLanguage, Employee, OfficeProfile } from "@/lib/db"
+import type { DocModel } from "@/lib/doc-blocks"
+import { clearEditedText } from "@/lib/edited-text"
 import { listEmployees } from "@/lib/employees"
 import { exportFileName } from "@/lib/export-document"
 import {
@@ -168,9 +171,12 @@ function OrderEditor({
   copiedFrom,
   profile,
   employees,
+  edited,
 }: {
   initial: IncrementOrderForm
   documentId?: string
+  /** The saved order's text as edited by hand, if it was. */
+  edited?: DocModel
   /** File number of the order this new one was copied from. */
   copiedFrom?: string
   profile: OfficeProfile | null
@@ -194,6 +200,7 @@ function OrderEditor({
   // goes has what they came for, so leaving then is not stopped.
   const [downloadedJson, setDownloadedJson] = useState("")
   const [askStartOver, setAskStartOver] = useState(false)
+  const [askRebuild, setAskRebuild] = useState(false)
   // Set while moving to the saved order's address, so that is not blocked.
   const leaving = useRef(false)
 
@@ -205,7 +212,8 @@ function OrderEditor({
   const unkept = dirty && formJson !== downloadedJson
   const fresh =
     !documentId && copiedFrom === undefined && !dirty && form.rows.length === 0
-  const model = incrementOrderDocument(form)
+  // Text edited by hand is what prints, until it is rebuilt from the form.
+  const model = edited ?? incrementOrderDocument(form)
   const notDue = form.rows.filter((row) => notDueUntil(row, form.orderDate))
 
   const blocker = useBlocker(
@@ -241,7 +249,8 @@ function OrderEditor({
     setNotice(undefined)
   }
 
-  async function save() {
+  /** Saves the order; with `thenEdit`, then opens its text in the editor. */
+  async function save(thenEdit = false) {
     if (saving) return
     setTried(true)
     if (problems > 0) return
@@ -251,6 +260,14 @@ function OrderEditor({
     if (!result.ok) return
 
     const message = savedNotice(result)
+    if (thenEdit) {
+      leaving.current = true
+      navigate(`/documents/${incrementOrderType}/${result.document.id}/edit`, {
+        // A new order's address is replaced by its saved one's.
+        replace: !documentId,
+      })
+      return
+    }
     if (!documentId) {
       leaving.current = true
       navigate(`/documents/${incrementOrderType}/${result.document.id}`, {
@@ -263,6 +280,19 @@ function OrderEditor({
     setForm(saved)
     setSavedJson(JSON.stringify(saved))
     setNotice(message)
+  }
+
+  function editText() {
+    if (documentId && !dirty) {
+      navigate(`/documents/${incrementOrderType}/${documentId}/edit`)
+    } else {
+      void save(true)
+    }
+  }
+
+  async function rebuild() {
+    setAskRebuild(false)
+    if (documentId) await clearEditedText(documentId)
   }
 
   function startOver() {
@@ -314,13 +344,26 @@ function OrderEditor({
             />
             <Button
               variant="outline"
+              onClick={editText}
+              disabled={saving}
+              title={
+                documentId && !dirty
+                  ? undefined
+                  : "Saves the order first, then opens its text"
+              }
+            >
+              <FilePen data-icon="inline-start" />
+              Edit text
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => setShowPreview((shown) => !shown)}
               aria-pressed={showPreview}
             >
               {showPreview ? <EyeOff /> : <Eye />}
               {showPreview ? "Hide preview" : "Show preview"}
             </Button>
-            <Button onClick={save} disabled={saving}>
+            <Button onClick={() => void save()} disabled={saving}>
               {saving ? (
                 <Spinner data-icon="inline-start" />
               ) : (
@@ -372,6 +415,30 @@ function OrderEditor({
               </AlertDescription>
             </Alert>
           )}
+          {edited && (
+            <Alert variant="info">
+              <FilePen />
+              <AlertTitle>The text of this order was edited by hand</AlertTitle>
+              <AlertDescription>
+                The preview, PDF and Word file use the edited text. Changes made
+                in this form do not show in them until you rebuild the text from
+                the form.
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={editText}>
+                    Edit text
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setAskRebuild(true)}
+                  >
+                    <RotateCcw data-icon="inline-start" />
+                    Rebuild from form
+                  </Button>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
           {notice && (
             <Alert variant="success">
               <CircleCheck />
@@ -418,6 +485,25 @@ function OrderEditor({
         onOpenChange={setAskStartOver}
         onConfirm={startOver}
       />
+      <Dialog open={askRebuild} onOpenChange={setAskRebuild}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rebuild the text from the form?</DialogTitle>
+            <DialogDescription>
+              The changes made in the text editor are thrown away, and the text
+              is made again from this form. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAskRebuild(false)}>
+              Keep the edited text
+            </Button>
+            <Button variant="destructive" onClick={() => void rebuild()}>
+              Rebuild from form
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -489,6 +575,7 @@ export function IncrementOrderPage() {
       documentId={documentId}
       profile={profile}
       employees={employees}
+      edited={saved?.edited}
     />
   )
 }

@@ -53,7 +53,7 @@ export function savedEntry(
       (row) => row.name[language] || row.name.en || row.name.ml || row.pen
     ),
     pens: form.rows.map((row) => row.pen),
-    gaps: countMissing(incrementOrderDocument(form)),
+    gaps: countMissing(document.edited ?? incrementOrderDocument(form)),
   }
 }
 

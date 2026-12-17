@@ -1,9 +1,10 @@
-import { lazy } from "react"
+import { lazy, Suspense } from "react"
 import { createBrowserRouter } from "react-router"
 
 import { AppLayout, type RouteHandle } from "@/components/app-layout"
 import { HomePage } from "@/components/pages/home-page"
 import { RouteError } from "@/components/pages/route-error"
+import { PageSkeleton } from "@/components/skeletons"
 import { getDocumentType } from "@/lib/document-types"
 
 // The home page ships with the app. Every other page downloads the first
@@ -11,6 +12,11 @@ import { getDocumentType } from "@/lib/document-types"
 const DocumentPage = lazy(() =>
   import("@/components/pages/document-page").then((m) => ({
     default: m.DocumentPage,
+  }))
+)
+const EditDocumentPage = lazy(() =>
+  import("@/components/pages/edit-document-page").then((m) => ({
+    default: m.EditDocumentPage,
   }))
 )
 const EmployeesPage = lazy(() =>
@@ -50,6 +56,16 @@ const SettingsPage = lazy(() =>
 )
 
 export const router = createBrowserRouter([
+  {
+    // The text editor fills the window: no sidebar or breadcrumb.
+    path: "/documents/:typeId/:documentId/edit",
+    element: (
+      <Suspense fallback={<PageSkeleton />}>
+        <EditDocumentPage />
+      </Suspense>
+    ),
+    errorElement: <RouteError />,
+  },
   {
     path: "/",
     element: <AppLayout />,

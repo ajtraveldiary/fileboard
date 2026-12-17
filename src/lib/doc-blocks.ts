@@ -11,6 +11,9 @@ import type { DocumentLanguage } from "@/lib/db"
 export interface TextRun {
   text: string
   bold?: boolean
+  /** Italic and underline come only from editing the text by hand. */
+  italic?: boolean
+  underline?: boolean
   missing?: boolean
 }
 
