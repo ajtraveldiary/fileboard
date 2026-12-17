@@ -118,12 +118,28 @@ order in English or Malayalam and download PDF + Word.
 
 ## Phase 2 — Tune the increment proceeding
 
-- Real-world review: you and a few clerks use it on real cases; fix wording,
-  layout, spacing, numbering
-- Edge cases from real use (promotion in between, re-fixation, option cases, part-time,
-  stagnation, increments falling during leave)
-- Mobile/tablet layout, keyboard flow, empty/error states
-- Performance + accessibility pass
+Built in small steps, like Phase 1.
+
+### 2.1 One-time users (done)
+- Employee PEN and name are type-or-pick in the row popup; picking a saved
+  employee fills the row
+- Optional ticks, off by default: "Add to the employee list" for a typed-in
+  employee, "Save this office / officer to the office profile" for a typed one
+- No "leave without saving?" warning once the order is downloaded (PDF or Word)
+- "Start over": a blank order that keeps the office, officer, language and Copy to
+
+### 2.2 Edge cases
+Promotion in between, re-fixation, option cases, part-time, increments falling
+during leave (stagnation, LWA and probation/test/penalty bars are already in).
+
+### 2.3 Mobile, keyboard, states
+Mobile/tablet layout, keyboard flow, empty/error states.
+
+### 2.4 Wording and layout
+Real-world review: you and a few clerks use it on real cases; fix wording,
+layout, spacing, numbering.
+
+### 2.5 Performance + accessibility pass
 
 **Done when:** you are happy to hand it to other offices.
 

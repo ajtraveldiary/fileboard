@@ -32,9 +32,12 @@ const formatName: Record<Format, string> = { pdf: "PDF", docx: "Word file" }
 export function ExportMenu({
   model,
   fileName,
+  onDownload,
 }: {
   model: DocModel
   fileName: string
+  /** Called once the PDF print box opens or the Word file is saved. */
+  onDownload?: () => void
 }) {
   const [asking, setAsking] = useState<Format | null>(null)
   const [building, setBuilding] = useState(false)
@@ -45,11 +48,13 @@ export function ExportMenu({
     setAsking(null)
     if (format === "pdf") {
       printDocument(fileName)
+      onDownload?.()
       return
     }
     setBuilding(true)
     try {
       await downloadDocx(model, fileName)
+      onDownload?.()
     } catch (error) {
       console.error(error)
       setFailed(true)

@@ -1,5 +1,13 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert, CircleCheck, Copy, Eye, EyeOff, Save } from "lucide-react"
+import {
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  Save,
+} from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import {
   useBlocker,
@@ -40,27 +48,45 @@ import {
   newIncrementOrder,
   orderFileNumber,
   saveIncrementOrder,
+  startOverOrder,
   switchLanguage,
   toIncrementOrderForm,
   validateOrder,
   type IncrementOrderForm,
   type IncrementRowForm,
+  type SaveOrderResult,
 } from "@/lib/increment-order"
 import { incrementOrderDocument } from "@/lib/increment-order-document"
 import { getOfficeProfile } from "@/lib/office-profile"
 import { getDocument } from "@/lib/storage"
 import { cn } from "@/lib/utils"
 
-/** Router state a new order carries after its first save. */
-interface SavedState {
+/**
+ * Router state of the order page: a new order carries a notice after its
+ * first save, and "Start over" from a saved order carries the new order.
+ */
+interface OrderRouteState {
   notice?: string
+  startFrom?: IncrementOrderForm
 }
 
-function savedNotice(updatedEmployees: number) {
-  if (updatedEmployees === 0) return "Order saved."
-  const who =
-    updatedEmployees === 1 ? "1 employee" : `${updatedEmployees} employees`
-  return `Order saved. Details of ${who} updated in the employee list.`
+const employeesText = (count: number) =>
+  count === 1 ? "1 employee" : `${count} employees`
+
+function savedNotice(result: Extract<SaveOrderResult, { ok: true }>) {
+  const parts = ["Order saved."]
+  if (result.updatedEmployees > 0) {
+    parts.push(
+      `Details of ${employeesText(result.updatedEmployees)} updated in the employee list.`
+    )
+  }
+  if (result.addedEmployees > 0) {
+    parts.push(
+      `${employeesText(result.addedEmployees)} added to the employee list.`
+    )
+  }
+  if (result.addedToProfile > 0) parts.push("Office profile updated.")
+  return parts.join(" ")
 }
 
 /** "Annual increment order A1-12-2026-DMO", the name of the PDF and Word files. */
@@ -104,6 +130,38 @@ function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
   )
 }
 
+function StartOverDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Start a new order?</DialogTitle>
+          <DialogDescription>
+            This order is not saved or downloaded, and its changes will be lost.
+            The office, the officer and the Copy to lines stay.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Keep editing
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            Start over
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function OrderEditor({
   initial,
   documentId,
@@ -130,20 +188,29 @@ function OrderEditor({
   const [saving, setSaving] = useState(false)
   const [showPreview, setShowPreview] = useState(true)
   const [notice, setNotice] = useState(
-    () => (location.state as SavedState | null)?.notice
+    () => (location.state as OrderRouteState | null)?.notice
   )
+  // The form as last downloaded (PDF or Word). Someone who downloads and
+  // goes has what they came for, so leaving then is not stopped.
+  const [downloadedJson, setDownloadedJson] = useState("")
+  const [askStartOver, setAskStartOver] = useState(false)
   // Set while moving to the saved order's address, so that is not blocked.
   const leaving = useRef(false)
 
   const errors = validateOrder(form)
   const problems = countErrors(errors)
-  const dirty = JSON.stringify(form) !== savedJson
+  const formJson = JSON.stringify(form)
+  const dirty = formJson !== savedJson
+  // Changes made since the last save and the last download.
+  const unkept = dirty && formJson !== downloadedJson
+  const fresh =
+    !documentId && copiedFrom === undefined && !dirty && form.rows.length === 0
   const model = incrementOrderDocument(form)
   const notDue = form.rows.filter((row) => notDueUntil(row, form.orderDate))
 
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty &&
+      unkept &&
       !leaving.current &&
       // A copy and a new order share a path, so the query counts too.
       (currentLocation.pathname !== nextLocation.pathname ||
@@ -183,12 +250,12 @@ function OrderEditor({
     setSaving(false)
     if (!result.ok) return
 
-    const message = savedNotice(result.updatedEmployees)
+    const message = savedNotice(result)
     if (!documentId) {
       leaving.current = true
       navigate(`/documents/${incrementOrderType}/${result.document.id}`, {
         replace: true,
-        state: { notice: message } satisfies SavedState,
+        state: { notice: message } satisfies OrderRouteState,
       })
       return
     }
@@ -196,6 +263,25 @@ function OrderEditor({
     setForm(saved)
     setSavedJson(JSON.stringify(saved))
     setNotice(message)
+  }
+
+  function startOver() {
+    setAskStartOver(false)
+    const next = startOverOrder(form)
+    // A saved order or a copy has its own address: go to a new order's.
+    if (documentId || copiedFrom !== undefined) {
+      leaving.current = true
+      navigate(`/documents/${incrementOrderType}`, {
+        state: { startFrom: next } satisfies OrderRouteState,
+      })
+      return
+    }
+    setForm(next)
+    setSavedJson(JSON.stringify(next))
+    setDownloadedJson("")
+    setTried(false)
+    setNotice(undefined)
+    window.scrollTo({ top: 0 })
   }
 
   const shownErrors = tried ? errors : { order: {}, rows: {} }
@@ -212,7 +298,20 @@ function OrderEditor({
         actions={
           <div className="flex flex-wrap items-center gap-3">
             {dirty && <Badge variant="warning-light">Unsaved changes</Badge>}
-            <ExportMenu model={model} fileName={orderExportName(form)} />
+            {!fresh && (
+              <Button
+                variant="outline"
+                onClick={() => (unkept ? setAskStartOver(true) : startOver())}
+              >
+                <RotateCcw data-icon="inline-start" />
+                Start over
+              </Button>
+            )}
+            <ExportMenu
+              model={model}
+              fileName={orderExportName(form)}
+              onDownload={() => setDownloadedJson(formJson)}
+            />
             <Button
               variant="outline"
               onClick={() => setShowPreview((shown) => !shown)}
@@ -314,6 +413,11 @@ function OrderEditor({
       </div>
 
       <LeaveDialog blocker={blocker} />
+      <StartOverDialog
+        open={askStartOver}
+        onOpenChange={setAskStartOver}
+        onConfirm={startOver}
+      />
     </div>
   )
 }
@@ -326,6 +430,8 @@ export function IncrementOrderPage() {
   const { documentId } = useParams()
   // ?copy=<id> starts a new order from saved order <id>.
   const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const startFrom = (location.state as OrderRouteState | null)?.startFrom
   const copyId = documentId
     ? undefined
     : (searchParams.get("copy") ?? undefined)
@@ -376,7 +482,9 @@ export function IncrementOrderPage() {
       initial={
         saved
           ? toIncrementOrderForm(saved.data, profile)
-          : newIncrementOrder(profile)
+          : startFrom
+            ? toIncrementOrderForm(startFrom, profile)
+            : newIncrementOrder(profile)
       }
       documentId={documentId}
       profile={profile}

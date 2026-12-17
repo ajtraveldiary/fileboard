@@ -9,14 +9,18 @@ import {
   emptyRow,
   employeeUpdate,
   isDueBy,
+  isNewOffice,
+  isNewOfficer,
   notDueUntil,
   newIncrementOrder,
   orderFileNumber,
   pickedOffice,
+  pickedEmployee,
   pickedOfficer,
   rowFigures,
   rowFromEmployee,
   saveIncrementOrder,
+  startOverOrder,
   switchLanguage,
   toIncrementOrderForm,
   typedOfficeName,
@@ -445,11 +449,116 @@ describe("saveIncrementOrder", () => {
     expect(await db.documents.count()).toBe(1)
   })
 
+  it("adds a typed-in employee to the list only when ticked", async () => {
+    const saved = await saveProfile()
+    const base = newIncrementOrder(saved, "en", "2026-06-10")
+
+    const unticked = await saveIncrementOrder({
+      ...base,
+      fileNo: "1",
+      rows: [row()],
+    })
+    expect(unticked.ok && unticked.addedEmployees).toBe(0)
+    expect(await db.employees.count()).toBe(0)
+
+    const ticked = await saveIncrementOrder({
+      ...base,
+      fileNo: "2",
+      rows: [row({ addToList: true })],
+    })
+    if (!ticked.ok) throw new Error(JSON.stringify(ticked.errors))
+    expect(ticked.addedEmployees).toBe(1)
+    const [added] = await db.employees.toArray()
+    expect(added.pen).toBe("123456")
+    expect(added.name.en).toBe("Anitha K. R.")
+    // The sanctioned increment is already drawn.
+    expect(added.presentPay).toBe(32000)
+    expect(added.lastIncrementDate).toBe("2026-06-01")
+    const data = ticked.document.data as IncrementOrderForm
+    expect(data.rows[0].employeeId).toBe(added.id)
+    expect(data.rows[0].addToList).toBe(false)
+  })
+
+  it("adds a typed office and officer to the profile only when ticked", async () => {
+    const saved = await saveProfile()
+    const typed: IncrementOrderForm = {
+      ...newIncrementOrder(saved, "en", "2026-06-10"),
+      officeId: "",
+      office: {
+        name: { en: " Taluk Hospital ", ml: "" },
+        address: { en: "", ml: "" },
+        place: { en: "Alathur", ml: "" },
+        fileNumberPattern: "",
+      },
+      officerId: "",
+      officer: {
+        name: { en: "Dr. C. D. Nair", ml: "" },
+        designation: { en: "Superintendent", ml: "" },
+      },
+      fileNo: "A-12/2026",
+      rows: [row()],
+    }
+    expect(isNewOffice(typed, saved)).toBe(true)
+    expect(isNewOfficer(typed, saved)).toBe(true)
+
+    const unticked = await saveIncrementOrder(typed)
+    expect(unticked.ok && unticked.addedToProfile).toBe(0)
+    expect((await getOfficeProfile())?.offices).toHaveLength(1)
+
+    const ticked = await saveIncrementOrder({
+      ...typed,
+      officeToProfile: true,
+      officerToProfile: true,
+    })
+    if (!ticked.ok) throw new Error(JSON.stringify(ticked.errors))
+    expect(ticked.addedToProfile).toBe(2)
+    const after = (await getOfficeProfile())!
+    expect(after.offices.map((office) => office.name.en)).toEqual([
+      "District Medical Office (Health)",
+      "Taluk Hospital",
+    ])
+    expect(after.officers).toHaveLength(2)
+    const data = ticked.document.data as IncrementOrderForm
+    expect(data.officeId).toBe(after.offices[1].id)
+    expect(data.officerId).toBe(after.officers[1].id)
+    expect(data.officeToProfile).toBe(false)
+    expect(isNewOffice(data, after)).toBe(false)
+  })
+
   it("makes a row from a saved employee", () => {
     const made = rowFromEmployee({ ...employee, presentPay: 31100 })
     expect(made.employeeId).toBe("e1")
     expect(made.presentPay).toBe("31100")
     expect(made.bar).toBe("none")
+  })
+})
+
+describe("picking and starting over", () => {
+  it("fills a row from a picked employee in the same place", () => {
+    const typed = row({ key: "r9", nonQualifyingDays: "5", pen: "999999" })
+    const picked = pickedEmployee(typed, { ...employee, presentPay: 31100 })
+    expect(picked.key).toBe("r9")
+    expect(picked.employeeId).toBe("e1")
+    expect(picked.pen).toBe(employee.pen)
+    expect(picked.nonQualifyingDays).toBe("")
+  })
+
+  it("starts over with the office, officer and Copy to kept", () => {
+    const form = order({
+      subject: "Changed",
+      references: ["Letter"],
+      copyTo: ["Own line"],
+      language: "ml",
+    })
+    const next = startOverOrder(form, "2026-07-01")
+    expect(next.rows).toEqual([])
+    expect(next.fileNo).toBe("")
+    expect(next.orderDate).toBe("2026-07-01")
+    expect(next.subject).toBe(defaultSubject.ml)
+    expect(next.language).toBe("ml")
+    expect(next.officeId).toBe(form.officeId)
+    expect(next.officer).toEqual(form.officer)
+    expect(next.copyTo).toEqual(["Own line"])
   })
 })
 

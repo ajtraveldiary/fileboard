@@ -31,6 +31,9 @@ import {
   findOffice,
   findOfficer,
   formatFileNumber,
+  getOfficeProfile,
+  saveOffice,
+  saveOfficer,
   toOfficeForm,
   toOfficerForm,
   type OfficeForm,
@@ -62,9 +65,17 @@ export interface IncrementRowForm {
   newPayOverride: string
   effectiveFromOverride: string
   nextDueOverride: string
+  /**
+   * Typed in and not in the employee list: add them to it when the order is
+   * saved. Off unless the clerk ticks it.
+   */
+  addToList: boolean
 }
 
-export type RowField = keyof Omit<IncrementRowForm, "key" | "employeeId">
+export type RowField = keyof Omit<
+  IncrementRowForm,
+  "key" | "employeeId" | "addToList"
+>
 
 export type RowErrors = Partial<Record<RowField, string>>
 
@@ -85,6 +96,10 @@ export interface IncrementOrderForm {
   officerId: string
   /** The officer who signs the order, kept with the order. */
   officer: OfficerForm
+  /** Add the typed office to the office profile when the order is saved. */
+  officeToProfile: boolean
+  /** Add the typed officer to the office profile when the order is saved. */
+  officerToProfile: boolean
   /**
    * Fills `{no}` of the office's file number pattern; with no pattern, the
    * whole file number ("A1-1234/2026/DMO").
@@ -105,7 +120,13 @@ export interface IncrementOrderForm {
 export type OrderField =
   | keyof Omit<
       IncrementOrderForm,
-      "language" | "officeId" | "office" | "officerId" | "officer"
+      | "language"
+      | "officeId"
+      | "office"
+      | "officerId"
+      | "officer"
+      | "officeToProfile"
+      | "officerToProfile"
     >
   | "officeName"
   | "officePlace"
@@ -181,6 +202,56 @@ export function typedOfficeName(
   }
 }
 
+/**
+ * Whether the order's office is not in the office profile: no saved office
+ * has its name in the order's language. False while the name is empty.
+ */
+export function isNewOffice(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+) {
+  const name = form.office.name[form.language].trim()
+  return (
+    name !== "" &&
+    !(profile?.offices ?? []).some(
+      (office) => office.name[form.language].trim() === name
+    )
+  )
+}
+
+/** Whether the order's officer is not in the office profile, by name. */
+export function isNewOfficer(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+) {
+  const name = form.officer.name[form.language].trim()
+  return (
+    name !== "" &&
+    !(profile?.officers ?? []).some(
+      (officer) => officer.name[form.language].trim() === name
+    )
+  )
+}
+
+/**
+ * A new order after "Start over": blank, but with the office, the officer,
+ * the language and the "Copy to" lines of `form`, which stay the same from
+ * order to order.
+ */
+export function startOverOrder(
+  form: IncrementOrderForm,
+  today = todayIso()
+): IncrementOrderForm {
+  return {
+    ...newIncrementOrder(null, form.language, today),
+    officeId: form.officeId,
+    office: form.office,
+    officerId: form.officerId,
+    officer: form.officer,
+    copyTo: form.copyTo,
+  }
+}
+
 /** The profile's office and officer `ids` point to (else its defaults). */
 function profileOfficeAndOfficer(
   profile: OfficeProfile | null,
@@ -206,6 +277,8 @@ export function newIncrementOrder(
   return {
     language,
     ...profileOfficeAndOfficer(profile),
+    officeToProfile: false,
+    officerToProfile: false,
     fileNo: "",
     fileYear: today.slice(0, 4),
     orderDate: today,
@@ -293,6 +366,7 @@ export function emptyRow(): IncrementRowForm {
     newPayOverride: "",
     effectiveFromOverride: "",
     nextDueOverride: "",
+    addToList: false,
   }
 }
 
@@ -308,6 +382,17 @@ export function rowFromEmployee(employee: Employee): IncrementRowForm {
     presentPay: employee.presentPay ? String(employee.presentPay) : "",
     lastIncrementDate: employee.lastIncrementDate,
   }
+}
+
+/**
+ * Row `row` filled from a saved employee picked by PEN or name. It keeps its
+ * place in the order; what was typed for the last employee is cleared.
+ */
+export function pickedEmployee(
+  row: IncrementRowForm,
+  employee: Employee
+): IncrementRowForm {
+  return { ...rowFromEmployee(employee), key: row.key }
 }
 
 /** The increment a row sanctions, after the clerk's overrides. */
@@ -701,31 +786,76 @@ export function employeeUpdate(
   return changed ? { ...next, updatedAt: now } : null
 }
 
+/**
+ * A typed-in employee as a new entry of the employee list, with the
+ * increment the order sanctions already drawn.
+ */
+function newEmployee(row: IncrementRowForm, now: number): Employee {
+  const employee: Employee = {
+    id: crypto.randomUUID(),
+    pen: row.pen,
+    name: row.name,
+    designation: row.designation,
+    gender: row.gender,
+    dateOfBirth: "",
+    scaleCode: row.scaleCode,
+    presentPay: Number(row.presentPay) || 0,
+    lastIncrementDate: row.lastIncrementDate,
+    createdAt: now,
+    updatedAt: now,
+  }
+  return employeeUpdate(employee, row, now) ?? employee
+}
+
 export type SaveOrderResult =
-  | { ok: true; document: SavedDocument; updatedEmployees: number }
+  | {
+      ok: true
+      document: SavedDocument
+      /** Saved employees whose details the order changed. */
+      updatedEmployees: number
+      /** Typed-in employees added to the employee list. */
+      addedEmployees: number
+      /** Typed office and officer added to the office profile (0 to 2). */
+      addedToProfile: number
+    }
   | { ok: false; errors: OrderErrors }
 
 /**
  * Saves a new order, or updates order `id`, and writes the employee details
  * it collected back to the employee list. A typed-in row whose PEN is saved
- * is linked to that employee. Refuses an order with problems.
+ * is linked to that employee; one that is not is added to the list only when
+ * ticked, and so are a typed office and officer to the office profile.
+ * Refuses an order with problems.
  */
 export async function saveIncrementOrder(
   input: IncrementOrderForm,
   id?: string
 ): Promise<SaveOrderResult> {
-  return db.transaction("rw", [db.employees, db.documents], async () => {
+  const tables = [db.employees, db.documents, db.officeProfile]
+  return db.transaction("rw", tables, async () => {
     const errors = validateOrder(input)
     if (countErrors(errors) > 0) return { ok: false, errors }
 
     const now = Date.now()
     const rows: IncrementRowForm[] = []
     let updatedEmployees = 0
+    let addedEmployees = 0
     for (const row of input.rows.map(cleanRow)) {
       const employee = row.employeeId
         ? await db.employees.get(row.employeeId)
         : await db.employees.where("pen").equals(row.pen).first()
-      rows.push(employee ? { ...row, employeeId: employee.id } : row)
+      if (!employee && row.addToList) {
+        const added = newEmployee(row, now)
+        await db.employees.add(added)
+        addedEmployees++
+        rows.push({ ...row, employeeId: added.id, addToList: false })
+        continue
+      }
+      rows.push({
+        ...row,
+        employeeId: employee?.id ?? "",
+        addToList: false,
+      })
       const update = employee && employeeUpdate(employee, row, now)
       if (update) {
         await db.employees.put(update)
@@ -733,18 +863,42 @@ export async function saveIncrementOrder(
       }
     }
 
+    const office: OfficeForm = {
+      name: trimText(input.office.name),
+      address: trimText(input.office.address),
+      place: trimText(input.office.place),
+      fileNumberPattern: input.office.fileNumberPattern,
+    }
+    const officer: OfficerForm = {
+      name: trimText(input.officer.name),
+      designation: trimText(input.officer.designation),
+    }
+    const profile = await getOfficeProfile()
+    let { officeId, officerId } = input
+    let addedToProfile = 0
+    if (input.officeToProfile && isNewOffice(input, profile)) {
+      const saved = await saveOffice(office)
+      if (saved.ok) {
+        officeId = saved.value.id
+        addedToProfile++
+      }
+    }
+    if (input.officerToProfile && isNewOfficer(input, profile)) {
+      const saved = await saveOfficer(officer)
+      if (saved.ok) {
+        officerId = saved.value.id
+        addedToProfile++
+      }
+    }
+
     const form: IncrementOrderForm = {
       ...input,
-      office: {
-        name: trimText(input.office.name),
-        address: trimText(input.office.address),
-        place: trimText(input.office.place),
-        fileNumberPattern: input.office.fileNumberPattern,
-      },
-      officer: {
-        name: trimText(input.officer.name),
-        designation: trimText(input.officer.designation),
-      },
+      officeId,
+      office,
+      officerId,
+      officer,
+      officeToProfile: false,
+      officerToProfile: false,
       fileNo: input.fileNo.trim(),
       fileYear: input.fileYear.trim(),
       subject: input.subject.trim(),
@@ -764,6 +918,12 @@ export async function saveIncrementOrder(
       updatedAt: now,
     }
     await db.documents.put(document)
-    return { ok: true, document, updatedEmployees }
+    return {
+      ok: true,
+      document,
+      updatedEmployees,
+      addedEmployees,
+      addedToProfile,
+    }
   })
 }

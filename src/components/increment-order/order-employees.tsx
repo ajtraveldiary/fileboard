@@ -289,6 +289,17 @@ export function OrderEmployees({
   const isNew = editedRow
     ? !rows.some((row) => row.key === editedRow.key)
     : false
+  // Employees in the order's other rows, not offered in the popup.
+  const taken = useMemo(
+    () =>
+      new Set(
+        rows
+          .filter((row) => row.key !== editedRow?.key)
+          .map((row) => row.employeeId)
+          .filter(Boolean)
+      ),
+    [rows, editedRow?.key]
+  )
   const ready = data.filter((row) => Object.keys(row.errors).length === 0)
 
   function saveRow(row: IncrementRowForm) {
@@ -370,7 +381,9 @@ export function OrderEmployees({
         description={
           editedRow?.employeeId
             ? "From the employee list. What you fill in here is saved back to the list when you save the order."
-            : "Typed in for this order. If the PEN is in the employee list, saving the order updates that employee."
+            : employees.length > 0
+              ? "Type the details, or type a PEN or name and pick a saved employee to fill them in."
+              : "Type the details for this order."
         }
         validate={(form) => validateRow(form, language, rows)}
         save={async (form) => {
@@ -386,6 +399,8 @@ export function OrderEmployees({
             set={set}
             errors={errors}
             language={language}
+            employees={employees}
+            taken={taken}
           />
         )}
       </EditDialog>

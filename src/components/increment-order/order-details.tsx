@@ -8,8 +8,11 @@ import {
 } from "@/components/reui/frame"
 import { SuggestField, type Suggestion } from "@/components/suggest-field"
 import { TextField } from "@/components/text-field"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
+  FieldContent,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -25,6 +28,8 @@ import type {
   Officer,
 } from "@/lib/db"
 import {
+  isNewOffice,
+  isNewOfficer,
   orderFileNumber,
   pickedOffice,
   pickedOfficer,
@@ -72,6 +77,37 @@ function inLanguage(text: BilingualText, lang: DocumentLanguage) {
 
 const withText = (text: BilingualText, lang: DocumentLanguage, value: string) =>
   ({ ...text, [lang]: value }) as BilingualText
+
+/** "Save … to the office profile", off unless ticked. */
+function ToProfileTick({
+  id,
+  label,
+  checked,
+  onCheckedChange,
+}: {
+  id: string
+  label: string
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id} className="font-normal">
+          {label}
+        </FieldLabel>
+        <FieldDescription>
+          When the order is saved, so you can pick it in later orders.
+        </FieldDescription>
+      </FieldContent>
+    </Field>
+  )
+}
 
 /** Language, office, officer, file number, date, subject, Read and Copy to. */
 export function OrderDetails({
@@ -213,6 +249,14 @@ export function OrderDetails({
                 })
               }
             />
+            {isNewOffice(form, profile) && (
+              <ToProfileTick
+                id="order-office-to-profile"
+                label="Save this office to the office profile"
+                checked={form.officeToProfile}
+                onCheckedChange={(checked) => set("officeToProfile", checked)}
+              />
+            )}
           </FieldSet>
 
           <FieldSet className="gap-4">
@@ -257,6 +301,14 @@ export function OrderDetails({
                 }
               />
             </div>
+            {isNewOfficer(form, profile) && (
+              <ToProfileTick
+                id="order-officer-to-profile"
+                label="Save this officer to the office profile"
+                checked={form.officerToProfile}
+                onCheckedChange={(checked) => set("officerToProfile", checked)}
+              />
+            )}
           </FieldSet>
 
           <div

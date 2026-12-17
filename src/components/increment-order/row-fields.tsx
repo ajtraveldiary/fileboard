@@ -4,10 +4,12 @@ import { NumberInput } from "@/components/number-input"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { SelectField } from "@/components/select-field"
+import { SuggestField, type Suggestion } from "@/components/suggest-field"
 import { FieldTitle, TextField } from "@/components/text-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -17,10 +19,16 @@ import {
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { formatDate } from "@/lib/dates"
-import type { BilingualText, DocumentLanguage, Gender } from "@/lib/db"
-import { genders } from "@/lib/employees"
+import type {
+  BilingualText,
+  DocumentLanguage,
+  Employee,
+  Gender,
+} from "@/lib/db"
+import { displayText, genders, normalizePen } from "@/lib/employees"
 import { incrementBars } from "@/lib/increment"
 import {
+  pickedEmployee,
   rowFigures,
   type IncrementRowForm,
   type RowErrors,
@@ -42,7 +50,10 @@ type SetRow = <K extends keyof IncrementRowForm>(
   value: IncrementRowForm[K]
 ) => void
 
-/** English and Malayalam inputs; the order's language is the required one. */
+/**
+ * English and Malayalam inputs; the order's language is the required one.
+ * With `suggestions`, each is a type-or-pick box.
+ */
 function BilingualRowField({
   id,
   label,
@@ -51,6 +62,8 @@ function BilingualRowField({
   language,
   placeholder,
   onChange,
+  suggestions,
+  onPick,
 }: {
   id: string
   label: string
@@ -59,21 +72,40 @@ function BilingualRowField({
   language: DocumentLanguage
   placeholder: BilingualText
   onChange: (value: BilingualText) => void
+  suggestions?: (lang: DocumentLanguage) => Suggestion<Employee>[]
+  onPick?: (employee: Employee) => void
 }) {
-  return (["en", "ml"] as const).map((lang) => (
-    <TextField
-      key={lang}
-      id={`${id}-${lang}`}
-      label={`${label} in ${languageName[lang]}`}
-      required={lang === language}
-      lang={lang}
-      placeholder={placeholder[lang]}
-      value={value[lang]}
-      error={lang === language ? error : undefined}
-      onChange={(event) => onChange({ ...value, [lang]: event.target.value })}
-      className={lang === "en" ? "sm:col-start-1" : undefined}
-    />
-  ))
+  return (["en", "ml"] as const).map((lang) => {
+    const shared = {
+      id: `${id}-${lang}`,
+      label: `${label} in ${languageName[lang]}`,
+      required: lang === language,
+      lang,
+      placeholder: placeholder[lang],
+      error: lang === language ? error : undefined,
+      className: lang === "en" ? "sm:col-start-1" : undefined,
+    }
+    if (suggestions) {
+      return (
+        <SuggestField
+          key={lang}
+          {...shared}
+          value={value[lang]}
+          suggestions={suggestions(lang)}
+          onPick={onPick}
+          onValueChange={(text) => onChange({ ...value, [lang]: text })}
+        />
+      )
+    }
+    return (
+      <TextField
+        key={lang}
+        {...shared}
+        value={value[lang]}
+        onChange={(event) => onChange({ ...value, [lang]: event.target.value })}
+      />
+    )
+  })
 }
 
 function GenderField({
@@ -194,12 +226,46 @@ export function RowFields({
   set,
   errors,
   language,
+  employees,
+  taken,
 }: {
   form: IncrementRowForm
   set: SetRow
   errors: RowErrors
   language: DocumentLanguage
+  /** The employee list, to pick from by PEN or name. */
+  employees: Employee[]
+  /** Ids of employees already in the order's other rows. */
+  taken: Set<string>
 }) {
+  const pickable = employees.filter((employee) => !taken.has(employee.id))
+  const penSuggestions: Suggestion<Employee>[] = pickable.map((employee) => ({
+    key: employee.id,
+    text: employee.pen,
+    detail: displayText(employee.name),
+    value: employee,
+  }))
+  const nameSuggestions = (lang: DocumentLanguage): Suggestion<Employee>[] =>
+    pickable
+      .filter((employee) => employee.name[lang].trim())
+      .map((employee) => ({
+        key: employee.id,
+        text: employee.name[lang],
+        detail: employee.pen,
+        value: employee,
+      }))
+  const linked = employees.find((employee) => employee.id === form.employeeId)
+  const pen = normalizePen(form.pen)
+  const inList =
+    linked !== undefined || employees.some((employee) => employee.pen === pen)
+
+  function pick(employee: Employee) {
+    const next = pickedEmployee(form, employee)
+    for (const key of Object.keys(next) as (keyof IncrementRowForm)[]) {
+      set(key, next[key])
+    }
+  }
+
   const worked = rowFigures({
     ...form,
     newPayOverride: "",
@@ -210,16 +276,23 @@ export function RowFields({
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
+        <SuggestField
           id="row-pen"
           label="PEN"
           required
           inputMode="numeric"
-          autoComplete="off"
           placeholder="123456"
           value={form.pen}
           error={errors.pen}
-          onChange={(event) => set("pen", event.target.value)}
+          suggestions={penSuggestions}
+          onPick={pick}
+          onValueChange={(text) => {
+            set("pen", text)
+            // A new PEN is someone else: no longer the employee picked.
+            if (linked && linked.pen !== normalizePen(text)) {
+              set("employeeId", "")
+            }
+          }}
         />
         <GenderField
           value={form.gender}
@@ -234,6 +307,8 @@ export function RowFields({
           language={language}
           placeholder={{ en: "Name in English", ml: "പേര് മലയാളത്തിൽ" }}
           onChange={(value) => set("name", value)}
+          suggestions={pickable.length > 0 ? nameSuggestions : undefined}
+          onPick={pick}
         />
         <BilingualRowField
           id="row-designation"
@@ -247,6 +322,23 @@ export function RowFields({
           }}
           onChange={(value) => set("designation", value)}
         />
+        {!inList && (
+          <Field orientation="horizontal" className="sm:col-span-2">
+            <Checkbox
+              id="row-add-to-list"
+              checked={form.addToList}
+              onCheckedChange={(checked) => set("addToList", checked === true)}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor="row-add-to-list" className="font-normal">
+                Add to the employee list
+              </FieldLabel>
+              <FieldDescription>
+                When the order is saved, so you can pick them in later orders.
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        )}
       </div>
 
       <FieldSet className="gap-3">

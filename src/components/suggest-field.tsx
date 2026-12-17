@@ -42,6 +42,7 @@ export function SuggestInput<T>({
   required,
   lang,
   placeholder,
+  inputMode,
   "aria-label": ariaLabel,
 }: {
   id?: string
@@ -53,6 +54,7 @@ export function SuggestInput<T>({
   required?: boolean
   lang?: string
   placeholder?: string
+  inputMode?: "text" | "numeric"
   "aria-label"?: string
 }) {
   // The entry under the pointer or keyboard, so a pick of one of two
@@ -85,6 +87,7 @@ export function SuggestInput<T>({
         id={id}
         lang={lang}
         placeholder={placeholder}
+        inputMode={inputMode}
         aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
         aria-required={required}
