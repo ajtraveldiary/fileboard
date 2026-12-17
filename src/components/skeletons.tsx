@@ -40,7 +40,7 @@ function FrameHeaderSkeleton() {
   )
 }
 
-/** The office profile: readiness card, tabs and a table. */
+/** The office profile: readiness frame, tabs and a framed table. */
 export function OfficeProfileSkeleton({ rows = 3 }: { rows?: number }) {
   const cells = (
     <>
@@ -81,20 +81,36 @@ function TableFrameSkeleton({
   cells,
   rows,
   filter = false,
+  titled = false,
 }: {
   cells: React.ReactNode
   rows: number
   /** Show the Add filter button beside the search box. */
   filter?: boolean
+  /** Show a title and count above the toolbar, as `RecordTable`'s `title`. */
+  titled?: boolean
 }) {
+  const addButton = <Skeleton className="h-8 w-36" />
+
   return (
     <Frame spacing="sm" className="w-full">
-      <FrameHeader className="flex-row flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Skeleton className="h-8 w-64" />
-          {filter && <Skeleton className="h-8 w-24" />}
+      <FrameHeader className="gap-2.5">
+        {titled && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3.5 w-20" />
+            </div>
+            {addButton}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Skeleton className="h-8 w-64" />
+            {filter && <Skeleton className="h-8 w-24" />}
+          </div>
+          {!titled && addButton}
         </div>
-        <Skeleton className="h-8 w-36" />
       </FrameHeader>
       <FramePanel className="p-0">
         <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
@@ -120,7 +136,7 @@ function TableFrameSkeleton({
   )
 }
 
-/** The employees screen: a framed table with search and filter. */
+/** The employees screen: a titled, framed table with search and filter. */
 export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
   const cells = (
     <>
@@ -136,16 +152,20 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
 
   return (
     <LoadingRegion label="Loading employees">
-      <TableFrameSkeleton cells={cells} rows={rows} filter />
+      <TableFrameSkeleton cells={cells} rows={rows} filter titled />
     </LoadingRegion>
   )
 }
 
-/** A list of small cards, one per saved document. */
+/** The saved documents list: one stacked frame, a panel per document. */
 export function DocumentListSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <LoadingRegion label="Loading saved documents">
       <Frame spacing="sm" stacked className="w-full">
+        <FrameHeader className="gap-2">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-3.5 w-64" />
+        </FrameHeader>
         {repeat(rows).map((index) => (
           <FramePanel key={index} className="space-y-2">
             <Skeleton className="h-4 w-1/2" />

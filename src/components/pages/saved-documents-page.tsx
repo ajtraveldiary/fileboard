@@ -6,6 +6,7 @@ import { DocumentListSkeleton } from "@/components/skeletons"
 import {
   Frame,
   FrameDescription,
+  FrameHeader,
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
@@ -50,6 +51,13 @@ export function SavedDocumentsPage() {
         </Empty>
       ) : (
         <Frame spacing="sm" stacked className="w-full">
+          <FrameHeader>
+            <FrameTitle>All documents</FrameTitle>
+            <FrameDescription>
+              {documents.length} document{documents.length === 1 ? "" : "s"},
+              most recently changed first
+            </FrameDescription>
+          </FrameHeader>
           {documents.map((document) => (
             <FramePanel key={document.id} className="space-y-1">
               <FrameTitle>{document.title}</FrameTitle>

@@ -37,9 +37,11 @@ import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
 import { Button } from "@/components/ui/button"
 import {
   Frame,
+  FrameDescription,
   FrameFooter,
   FrameHeader,
   FramePanel,
+  FrameTitle,
 } from "@/components/reui/frame"
 import {
   Dialog,
@@ -331,6 +333,13 @@ function clickAnchor(row: Element, clientX: number): VirtualElement {
 
 interface RecordTableProps<T extends { id: string }, F> {
   records: T[]
+  /**
+   * Frame title above the toolbar, e.g. "All employees". Without it the
+   * toolbar is the whole header.
+   */
+  title?: string
+  /** Names the records in the count under the title. */
+  noun?: { one: string; many: string }
   columns: RecordColumns<T>
   search?: {
     label: string
@@ -368,6 +377,8 @@ function startDraft<F>(form: F): Draft<F> {
 
 export function RecordTable<T extends { id: string }, F>({
   records,
+  title,
+  noun,
   columns,
   search,
   addLabel,
@@ -453,6 +464,26 @@ export function RecordTable<T extends { id: string }, F>({
   const resetPage = () =>
     setPagination((current) => ({ ...current, pageIndex: 0 }))
 
+  const narrowed = Boolean(filter?.active) || query.trim() !== ""
+  const countText =
+    noun &&
+    (narrowed
+      ? `${rows.length} of ${records.length} ${noun.many} shown`
+      : `${records.length} ${records.length === 1 ? noun.one : noun.many}`)
+
+  const buttons = (
+    <div className="flex flex-wrap items-center gap-2.5">
+      {actions}
+      <Button
+        onClick={() => setDraft(startDraft(emptyForm()))}
+        disabled={adding}
+      >
+        {addIcon}
+        {addLabel}
+      </Button>
+    </div>
+  )
+
   const table = useTable({
     features: dataGridFeatures,
     columns,
@@ -485,62 +516,66 @@ export function RecordTable<T extends { id: string }, F>({
             clicked.current = row ? clickAnchor(row, event.clientX) : undefined
           }}
         >
-          <FrameHeader className="flex-row flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {search && (
-                <InputGroup className="w-64">
-                  <InputGroupAddon>
-                    <Search />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    aria-label={search.label}
-                    placeholder={search.placeholder}
-                    value={query}
-                    onChange={(event) => {
-                      setQuery(event.target.value)
+          <FrameHeader className="gap-2.5">
+            {title && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-col">
+                  <FrameTitle>{title}</FrameTitle>
+                  {countText && (
+                    <FrameDescription>{countText}</FrameDescription>
+                  )}
+                </div>
+                {buttons}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {search && (
+                  <InputGroup className="w-64">
+                    <InputGroupAddon>
+                      <Search />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="search"
+                      aria-label={search.label}
+                      placeholder={search.placeholder}
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value)
+                        resetPage()
+                      }}
+                    />
+                    {query && (
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          size="icon-xs"
+                          aria-label="Clear search"
+                          onClick={() => {
+                            setQuery("")
+                            resetPage()
+                          }}
+                        >
+                          <X />
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    )}
+                  </InputGroup>
+                )}
+                {filter?.controls}
+                {narrowed && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setQuery("")
+                      filter?.clear()
                       resetPage()
                     }}
-                  />
-                  {query && (
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        size="icon-xs"
-                        aria-label="Clear search"
-                        onClick={() => {
-                          setQuery("")
-                          resetPage()
-                        }}
-                      >
-                        <X />
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                  )}
-                </InputGroup>
-              )}
-              {filter?.controls}
-              {(filter?.active || query.trim() !== "") && (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setQuery("")
-                    filter?.clear()
-                    resetPage()
-                  }}
-                >
-                  Clear filters
-                </Button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {actions}
-              <Button
-                onClick={() => setDraft(startDraft(emptyForm()))}
-                disabled={adding}
-              >
-                {addIcon}
-                {addLabel}
-              </Button>
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </div>
+              {!title && buttons}
             </div>
           </FrameHeader>
           <FramePanel className="p-0">

@@ -167,6 +167,33 @@ const columns: RecordColumns<Employee> = [
     size: 240,
   },
   {
+    // Name with the designation under it. Optional: the new row leaves it to
+    // the edit dialog and to Malayalam orders, which fill it in.
+    id: "malayalam",
+    accessorFn: (row) => row.record?.name.ml ?? "",
+    header: ({ column }) => (
+      <DataGridColumnHeader title="Malayalam" column={column} />
+    ),
+    cell: ({ row }) => {
+      const { record: employee } = row.original
+      if (!employee) return null
+      const { name, designation } = employee
+      if (!name.ml && !designation.ml) return <NotEntered />
+      return (
+        <div lang="ml" className="min-w-0">
+          <div className="truncate">{name.ml || <NotEntered />}</div>
+          {designation.ml && (
+            <div className="truncate text-xs text-muted-foreground">
+              {designation.ml}
+            </div>
+          )}
+        </div>
+      )
+    },
+    sortFn: "text",
+    size: 240,
+  },
+  {
     id: "gender",
     accessorFn: (row) => row.record?.gender ?? "",
     header: ({ column }) => (
@@ -495,6 +522,8 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
     <>
       <RecordTable
         records={employees}
+        title="All employees"
+        noun={{ one: "employee", many: "employees" }}
         columns={columns}
         search={search}
         filter={{
