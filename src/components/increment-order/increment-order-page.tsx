@@ -1,10 +1,11 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert, CircleCheck, Save } from "lucide-react"
+import { CircleAlert, CircleCheck, Eye, EyeOff, Save } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { useBlocker, useLocation, useNavigate, useParams } from "react-router"
 
 import { OrderDetails } from "@/components/increment-order/order-details"
 import { OrderEmployees } from "@/components/increment-order/order-employees"
+import { OrderPreview } from "@/components/increment-order/order-preview"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
@@ -34,6 +35,7 @@ import {
 } from "@/lib/increment-order"
 import { getOfficeProfile } from "@/lib/office-profile"
 import { getDocument } from "@/lib/storage"
+import { cn } from "@/lib/utils"
 
 /** Router state a new order carries after its first save. */
 interface SavedState {
@@ -91,6 +93,7 @@ function OrderEditor({
   // Problems show only after the first save attempt.
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [showPreview, setShowPreview] = useState(true)
   const [notice, setNotice] = useState(
     () => (location.state as SavedState | null)?.notice
   )
@@ -155,7 +158,9 @@ function OrderEditor({
   const shownErrors = tried ? errors : { order: {}, rows: {} }
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div
+      className={cn("mx-auto", showPreview ? "max-w-[1800px]" : "max-w-7xl")}
+    >
       <PageHeader
         title={
           documentId ? "Annual increment order" : "New annual increment order"
@@ -164,6 +169,14 @@ function OrderEditor({
         actions={
           <div className="flex items-center gap-3">
             {dirty && <Badge variant="warning-light">Unsaved changes</Badge>}
+            <Button
+              variant="outline"
+              onClick={() => setShowPreview((shown) => !shown)}
+              aria-pressed={showPreview}
+            >
+              {showPreview ? <EyeOff /> : <Eye />}
+              {showPreview ? "Hide preview" : "Show preview"}
+            </Button>
             <Button onClick={save} disabled={saving}>
               {saving ? <Spinner /> : <Save />}
               Save order
@@ -172,49 +185,62 @@ function OrderEditor({
         }
       />
 
-      {/* grid-cols-1 keeps the wide employee table from widening the page:
-          it scrolls inside its frame. */}
-      <div className="grid grid-cols-1 gap-6">
-        {tried && problems > 0 && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertTitle>
-              {problems === 1
-                ? "1 thing to fix before saving"
-                : `${problems} things to fix before saving`}
-            </AlertTitle>
-            <AlertDescription>
-              They are marked in the order details and in the Status column.
-              Click an employee to fill in what is missing.
-            </AlertDescription>
-          </Alert>
+      {/* minmax(0, …) keeps the wide employee table from widening the page:
+          it scrolls inside its frame. On wide screens the preview sits beside
+          the form and stays in view; otherwise it comes after the form. */}
+      <div
+        className={cn(
+          "grid grid-cols-1 items-start gap-6",
+          showPreview && "2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
         )}
-        {notice && (
-          <Alert variant="success">
-            <CircleCheck />
-            <AlertTitle>{notice}</AlertTitle>
-            <AlertDescription>
-              The A4 preview, PDF and Word download come in the next update.
-            </AlertDescription>
-          </Alert>
-        )}
+      >
+        <div className="grid grid-cols-1 gap-6">
+          {tried && problems > 0 && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>
+                {problems === 1
+                  ? "1 thing to fix before saving"
+                  : `${problems} things to fix before saving`}
+              </AlertTitle>
+              <AlertDescription>
+                They are marked in the order details and in the Status column.
+                Click an employee to fill in what is missing.
+              </AlertDescription>
+            </Alert>
+          )}
+          {notice && (
+            <Alert variant="success">
+              <CircleCheck />
+              <AlertTitle>{notice}</AlertTitle>
+              <AlertDescription>
+                PDF and Word download come in the next update.
+              </AlertDescription>
+            </Alert>
+          )}
 
-        <OrderDetails
-          form={form}
-          set={set}
-          onLanguageChange={changeLanguage}
-          profile={profile}
-          errors={shownErrors.order}
-        />
-        <OrderEmployees
-          rows={form.rows}
-          onChange={setRows}
-          language={form.language}
-          employees={employees}
-          orderDate={form.orderDate}
-          showErrors={tried}
-          error={shownErrors.order.rows}
-        />
+          <OrderDetails
+            form={form}
+            set={set}
+            onLanguageChange={changeLanguage}
+            profile={profile}
+            errors={shownErrors.order}
+          />
+          <OrderEmployees
+            rows={form.rows}
+            onChange={setRows}
+            language={form.language}
+            employees={employees}
+            orderDate={form.orderDate}
+            showErrors={tried}
+            error={shownErrors.order.rows}
+          />
+        </div>
+        {showPreview && (
+          <div className="mx-auto w-full max-w-[210mm] 2xl:sticky 2xl:top-6 2xl:max-w-none">
+            <OrderPreview form={form} profile={profile} />
+          </div>
+        )}
       </div>
 
       <LeaveDialog blocker={blocker} />

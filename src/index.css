@@ -188,12 +188,24 @@
     @apply border border-paper-foreground px-2 py-1 text-left align-top;
   }
 
+  /* Columns of a fixed-width table: narrow padding, and a long word
+     breaks rather than spilling over the rule. */
+  .doc-table.table-fixed th,
+  .doc-table.table-fixed td {
+    @apply px-1 wrap-anywhere;
+  }
+
   .doc-table thead {
     display: table-header-group;
   }
 
   .doc-table tr {
     break-inside: avoid;
+  }
+
+  /* A gap the clerk still has to fill, e.g. "[file number]". */
+  .doc-missing {
+    @apply rounded-sm bg-warning/25 px-0.5 font-normal text-paper-foreground/60 italic print:bg-transparent;
   }
 }
 

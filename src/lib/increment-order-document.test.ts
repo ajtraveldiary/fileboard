@@ -1,0 +1,210 @@
+import { describe, expect, it } from "vitest"
+
+import type { OfficeProfile } from "@/lib/db"
+import {
+  countMissing,
+  plainText,
+  type DocBlock,
+  type DocModel,
+  type TableBlock,
+} from "@/lib/doc-blocks"
+import {
+  emptyRow,
+  newIncrementOrder,
+  type IncrementOrderForm,
+  type IncrementRowForm,
+} from "@/lib/increment-order"
+import { incrementOrderDocument } from "@/lib/increment-order-document"
+
+const profile: OfficeProfile = {
+  id: "default",
+  offices: [
+    {
+      id: "office-1",
+      name: {
+        en: "District Medical Office (Health)",
+        ml: "ജില്ലാ മെഡിക്കൽ ഓഫീസ് (ആരോഗ്യം)",
+      },
+      address: { en: "Civil Station\nPalakkad", ml: "" },
+      place: { en: "Palakkad", ml: "പാലക്കാട്" },
+      fileNumberPattern: "A1-{no}/{year}/DMO",
+    },
+  ],
+  defaultOfficeId: "office-1",
+  officers: [
+    {
+      id: "officer-1",
+      name: { en: "Dr. A. B. Kumar", ml: "ഡോ. എ. ബി. കുമാർ" },
+      designation: {
+        en: "District Medical Officer (Health)",
+        ml: "ജില്ലാ മെഡിക്കൽ ഓഫീസർ (ആരോഗ്യം)",
+      },
+    },
+  ],
+  defaultOfficerId: "officer-1",
+  copyTo: [
+    {
+      id: "c1",
+      en: "The Sub Treasury Officer concerned",
+      ml: "ബന്ധപ്പെട്ട സബ് ട്രഷറി ഓഫീസർ",
+    },
+    { id: "c2", en: "Stock file", ml: "സ്റ്റോക്ക് ഫയൽ" },
+  ],
+  updatedAt: 0,
+}
+
+function row(overrides: Partial<IncrementRowForm> = {}): IncrementRowForm {
+  return {
+    ...emptyRow(),
+    pen: "123456",
+    name: { en: "Anitha K. R.", ml: "അനിത കെ. ആർ." },
+    designation: {
+      en: "Junior Health Inspector Gr. I",
+      ml: "ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ ഗ്രേഡ് I",
+    },
+    gender: "female",
+    scaleCode: "S7",
+    presentPay: "31100",
+    lastIncrementDate: "2025-06-01",
+    ...overrides,
+  }
+}
+
+function order(
+  overrides: Partial<IncrementOrderForm> = {},
+  language: "en" | "ml" = "en"
+): IncrementOrderForm {
+  return {
+    ...newIncrementOrder(profile, language, "2026-06-10"),
+    fileNo: "1234",
+    rows: [row()],
+    ...overrides,
+  }
+}
+
+const texts = (model: DocModel) =>
+  model.blocks.flatMap((block) =>
+    block.type === "paragraph" ? [plainText(block.content)] : []
+  )
+
+const find = <T extends DocBlock["type"]>(model: DocModel, type: T) =>
+  model.blocks.find((block) => block.type === type) as Extract<
+    DocBlock,
+    { type: T }
+  >
+
+const cellText = (table: TableBlock, row: number, column: number) =>
+  table.rows[row][column].map(plainText).join(" / ")
+
+describe("the increment order document", () => {
+  it("follows the MOP layout from heading to copy to", () => {
+    const model = incrementOrderDocument(order(), profile)
+    expect(model.blocks.map((block) => block.type)).toEqual([
+      "paragraph", // office name
+      "paragraph", // address line 1
+      "paragraph", // address line 2
+      "paragraph", // proceedings of
+      "paragraph", // present
+      "labelled", // sub
+      "labelled", // read
+      "split-line", // no. / dated
+      "paragraph", // preamble
+      "paragraph", // ORDER
+      "paragraph", // order text
+      "table",
+      "signature",
+      "list", // copy to
+    ])
+    expect(texts(model).slice(0, 5)).toEqual([
+      "DISTRICT MEDICAL OFFICE (HEALTH)",
+      "Civil Station",
+      "Palakkad",
+      "PROCEEDINGS OF THE DISTRICT MEDICAL OFFICER (HEALTH), PALAKKAD",
+      "(Present: Dr. A. B. Kumar)",
+    ])
+    const fileLine = find(model, "split-line")
+    expect(plainText(fileLine.left)).toBe("No. A1-1234/2026/DMO")
+    expect(plainText(fileLine.right)).toBe("Dated: 10.06.2026")
+    expect(countMissing(model)).toBe(0)
+  })
+
+  it("fills the employee table with the worked-out figures", () => {
+    const table = find(incrementOrderDocument(order(), profile), "table")
+    expect(table.columns).toHaveLength(7)
+    expect(cellText(table, 0, 0)).toBe("1")
+    expect(cellText(table, 0, 1)).toBe(
+      "Smt. Anitha K. R. / Junior Health Inspector Gr. I / PEN: 123456"
+    )
+    expect(cellText(table, 0, 2)).toBe("31100-66800")
+    expect(cellText(table, 0, 3)).toBe("31,100")
+    expect(cellText(table, 0, 4)).toBe("01.06.2026")
+    expect(cellText(table, 0, 5)).toBe("32,000")
+    expect(cellText(table, 0, 6)).toBe("01.06.2027")
+    const widths = table.columns.reduce((sum, c) => sum + (c.width ?? 0), 0)
+    expect(widths).toBeCloseTo(100, 0)
+  })
+
+  it("notes postponed and stagnation increments under the name", () => {
+    const model = incrementOrderDocument(
+      order({
+        rows: [
+          row({ nonQualifyingDays: "40" }),
+          row({ pen: "654321", presentPay: "66800", gender: "male" }),
+        ],
+      }),
+      profile
+    )
+    const table = find(model, "table")
+    expect(cellText(table, 0, 1)).toMatch(
+      / \/ \(Postponed by 40 non-qualifying days\)$/
+    )
+    expect(cellText(table, 1, 1)).toMatch(
+      / \/ \(Stagnation increment No\. 1\)$/
+    )
+    expect(cellText(table, 1, 1)).toMatch(/^Sri\. /)
+    expect(texts(model).some((text) => text.includes("employees"))).toBe(true)
+  })
+
+  it("uses the clerk's own figures without remarks", () => {
+    const table = find(
+      incrementOrderDocument(
+        order({
+          rows: [row({ nonQualifyingDays: "40", newPayOverride: "32700" })],
+        }),
+        profile
+      ),
+      "table"
+    )
+    expect(cellText(table, 0, 5)).toBe("32,700")
+    expect(cellText(table, 0, 1)).not.toMatch(/Postponed/)
+  })
+
+  it("marks what is still missing", () => {
+    const model = incrementOrderDocument(
+      order({ fileNo: "", subject: "", rows: [emptyRow()] }),
+      null
+    )
+    const fileLine = find(model, "split-line")
+    expect(plainText(fileLine.left)).toBe("No. [file number]")
+    expect(plainText(find(model, "labelled").items[0])).toBe("[subject]")
+    expect(texts(model)[0]).toBe("[office name]")
+    expect(countMissing(model)).toBeGreaterThan(5)
+  })
+
+  it("writes the order in Malayalam", () => {
+    const model = incrementOrderDocument(order({}, "ml"), profile)
+    expect(model.language).toBe("ml")
+    expect(texts(model)).toContain(
+      "ജില്ലാ മെഡിക്കൽ ഓഫീസർ (ആരോഗ്യം), പാലക്കാട് അവർകളുടെ നടപടിക്രമം"
+    )
+    expect(texts(model)).toContain("ഉത്തരവ്")
+    expect(find(model, "labelled").label).toBe("വിഷയം:")
+    expect(plainText(find(model, "split-line").right)).toBe("തീയതി: 10.06.2026")
+    // One woman: the sentence names her as ജീവനക്കാരി.
+    expect(texts(model).some((text) => text.includes("ജീവനക്കാരിക്ക്"))).toBe(true)
+    const table = find(model, "table")
+    expect(cellText(table, 0, 1)).toMatch(/^ശ്രീമതി\. അനിത/)
+    expect(find(model, "list").title).toBe("പകർപ്പ്:")
+    expect(countMissing(model)).toBe(0)
+  })
+})
