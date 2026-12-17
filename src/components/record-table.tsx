@@ -65,10 +65,20 @@ import {
   PopoverHeader,
   PopoverTitle,
 } from "@/components/ui/popover"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import type { BilingualText, DocumentLanguage } from "@/lib/db"
-import type { FormErrors, SaveResult } from "@/lib/office-profile"
+import type { FormErrors } from "@/lib/office-profile"
+
+/** What a save returns: done, or the problems by field. */
+export type SaveOutcome<F> = { ok: true } | { ok: false; errors: FormErrors<F> }
 
 export type RecordColumns<T> = ColumnDef<DataGridFeatures, RecordRow<T>>[]
 
@@ -217,6 +227,48 @@ export function DraftInput({
   )
 }
 
+/** A dropdown in the new row, for a text field of the form. */
+export function DraftSelect({
+  field,
+  label,
+  items,
+  placeholder = "Pick",
+}: {
+  field: string
+  label: string
+  items: { value: string; label: string }[]
+  placeholder?: string
+}) {
+  const { draft, set } = useDraft<Record<string, unknown>>()
+  const error = draft.errors[field]
+  return (
+    <div className="grid gap-1">
+      <Select
+        items={items}
+        value={(draft.form[field] as string) || null}
+        onValueChange={(value) => value && set(field, value)}
+      >
+        <SelectTrigger
+          size="sm"
+          className="w-full"
+          aria-label={label}
+          aria-invalid={!!error}
+        >
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <CellError>{error}</CellError>
+    </div>
+  )
+}
+
 /** Save and cancel buttons of the new row. */
 export function DraftActions({ label }: { label: string }) {
   const { draft, save, cancel } = useDraft<unknown>()
@@ -286,12 +338,23 @@ interface RecordTableProps<T extends { id: string }, F> {
   addIcon: ReactNode
   emptyForm: () => F
   validate: (form: F) => FormErrors<F>
-  save: (form: F) => Promise<SaveResult<unknown, F>>
+  save: (form: F) => Promise<SaveOutcome<F>>
   emptyMessage: ReactNode
   noMatchMessage?: string
   onRowClick: (record: T, anchor?: VirtualElement) => void
   /** More buttons beside the add button. */
   actions?: ReactNode
+  /**
+   * Filters beside the search box. Keep `match` memoized: a new one sends
+   * the table back to page 1.
+   */
+  filter?: {
+    match: (record: T) => boolean
+    /** True while any filter is set; shows "Clear filters". */
+    active: boolean
+    controls: ReactNode
+    clear: () => void
+  }
 }
 
 function startDraft<F>(form: F): Draft<F> {
@@ -311,6 +374,7 @@ export function RecordTable<T extends { id: string }, F>({
   noMatchMessage = "Nothing matches the search.",
   onRowClick,
   actions,
+  filter,
 }: RecordTableProps<T, F>) {
   const [query, setQuery] = useState("")
   const [sorting, setSorting] = useState<SortingState>([])
@@ -324,17 +388,26 @@ export function RecordTable<T extends { id: string }, F>({
   // The record being added in the new row at the top, if any.
   const [draft, setDraft] = useState<Draft<F> | null>(null)
 
-  // `search` is a module constant in each tab, so this stays memoized.
+  // A changed filter starts again from page 1.
+  const match = filter?.match
+  const [shownMatch, setShownMatch] = useState(() => match)
+  if (match !== shownMatch) {
+    setShownMatch(() => match)
+    setPagination((current) => ({ ...current, pageIndex: 0 }))
+  }
+
+  // `search` is a module constant in each table, so this stays memoized.
   const rows = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/)
     return records
       .filter((record) => {
+        if (match && !match(record)) return false
         if (!search || !query.trim()) return true
         const text = search.text(record).toLowerCase()
         return words.every((word) => text.includes(word))
       })
       .map((record): RecordRow<T> => ({ id: record.id, record }))
-  }, [records, query, search])
+  }, [records, query, search, match])
 
   const adding = draft !== null
   // The new row is pinned on top, whatever the sort, search or page.
@@ -407,39 +480,52 @@ export function RecordTable<T extends { id: string }, F>({
           }}
         >
           <CardHeader className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3">
-            {search ? (
-              <InputGroup className="w-64">
-                <InputGroupAddon>
-                  <Search />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label={search.label}
-                  placeholder={search.placeholder}
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
+            <div className="flex flex-wrap items-center gap-2.5">
+              {search && (
+                <InputGroup className="w-64">
+                  <InputGroupAddon>
+                    <Search />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    aria-label={search.label}
+                    placeholder={search.placeholder}
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value)
+                      resetPage()
+                    }}
+                  />
+                  {query && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label="Clear search"
+                        onClick={() => {
+                          setQuery("")
+                          resetPage()
+                        }}
+                      >
+                        <X />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              )}
+              {filter?.controls}
+              {(filter?.active || query.trim() !== "") && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setQuery("")
+                    filter?.clear()
                     resetPage()
                   }}
-                />
-                {query && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setQuery("")
-                        resetPage()
-                      }}
-                    >
-                      <X />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
-            ) : (
-              <div />
-            )}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2.5">
               {actions}
               <Button
@@ -523,7 +609,7 @@ export function DetailsPopover({
           {details.map(([label, value]) => (
             <div key={label} className="grid grid-cols-[7rem_1fr] gap-2">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 break-words">{value}</dd>
+              <dd className="min-w-0 break-words tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
@@ -548,6 +634,13 @@ export function DetailsPopover({
                 Make default
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+            >
+              Close
+            </Button>
             <Button size="sm" onClick={close(onEdit)}>
               <Pencil />
               Edit
@@ -589,7 +682,7 @@ function EditForm<F>({
   description?: string
   initial: F
   validate: (form: F) => FormErrors<F>
-  save: (form: F) => Promise<SaveResult<unknown, F>>
+  save: (form: F) => Promise<SaveOutcome<F>>
   onSaved: () => void
   children: (
     form: F,
@@ -601,11 +694,14 @@ function EditForm<F>({
   // Errors show only after the first save attempt.
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
-  // Saving checks with the same `validate`, so its errors are these.
-  const errors = tried ? validate(form) : {}
+  // Problems only saving finds (such as a PEN already saved), shown until
+  // the next change.
+  const [saveErrors, setSaveErrors] = useState<FormErrors<F>>()
+  const errors = saveErrors ?? (tried ? validate(form) : {})
 
   function set<K extends keyof F>(key: K, value: F[K]) {
     setForm((current) => ({ ...current, [key]: value }))
+    setSaveErrors(undefined)
   }
 
   async function submit(event: FormEvent) {
@@ -616,6 +712,7 @@ function EditForm<F>({
     const result = await save(form)
     setSaving(false)
     if (result.ok) onSaved()
+    else setSaveErrors(result.errors)
   }
 
   return (
