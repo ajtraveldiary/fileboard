@@ -1,13 +1,25 @@
-import { isIsoDate, todayIso } from "@/lib/dates"
-import { db, type BilingualText, type Employee } from "@/lib/db"
+import {
+  addDays,
+  addYears,
+  isIsoDate,
+  lastOfMonth,
+  todayIso,
+} from "@/lib/dates"
+import { db, type BilingualText, type Employee, type Gender } from "@/lib/db"
 import { calculateIncrement, isValidPay } from "@/lib/increment"
 import { formatRupees, getScale } from "@/lib/pay-scales"
 
-/** What the employee form collects. Numbers stay text until saved. */
+/**
+ * What the employee form collects. Numbers stay text until saved. Adding an
+ * employee asks the general details; the Malayalam name and designation and
+ * the pay details are optional.
+ */
 export interface EmployeeForm {
   pen: string
   name: BilingualText
   designation: BilingualText
+  gender: Gender | ""
+  dateOfBirth: string
   scaleCode: string
   presentPay: string
   lastIncrementDate: string
@@ -23,11 +35,24 @@ export type SaveEmployeeResult =
 /** PENs are 6 or 7 digits. */
 const penPattern = /^\d{6,7}$/
 
+/** The youngest age at which someone can be in government service. */
+const minimumAge = 18
+
+/** Age at which most Kerala State employees retire (KSR Part I, rule 60). */
+export const retirementAge = 56
+
+export const genders: { value: Gender; label: string; title: string }[] = [
+  { value: "male", label: "Male", title: "Sri" },
+  { value: "female", label: "Female", title: "Smt" },
+]
+
 export function emptyEmployeeForm(): EmployeeForm {
   return {
     pen: "",
     name: { en: "", ml: "" },
     designation: { en: "", ml: "" },
+    gender: "",
+    dateOfBirth: "",
     scaleCode: "",
     presentPay: "",
     lastIncrementDate: "",
@@ -39,6 +64,8 @@ export function toEmployeeForm(employee: Employee): EmployeeForm {
     pen: employee.pen,
     name: employee.name,
     designation: employee.designation,
+    gender: employee.gender,
+    dateOfBirth: employee.dateOfBirth,
     scaleCode: employee.scaleCode,
     presentPay: employee.presentPay ? String(employee.presentPay) : "",
     lastIncrementDate: employee.lastIncrementDate,
@@ -64,7 +91,7 @@ function rs(amount: number) {
 }
 
 function payProblem(scaleCode: string, payText: string) {
-  if (!payText.trim()) return "Enter the present basic pay."
+  if (!payText.trim()) return "Enter the basic pay for this scale."
   const pay = Number(payText)
   if (!Number.isInteger(pay) || pay <= 0)
     return "Enter the pay in whole rupees."
@@ -94,21 +121,29 @@ export function validateEmployee(
   if (!pen) errors.pen = "Enter the PEN."
   else if (!penPattern.test(pen)) errors.pen = "A PEN is 6 or 7 digits."
 
-  if (!displayText(trim(form.name))) {
-    errors.name = "Enter the name in English, Malayalam or both."
-  }
-  if (!displayText(trim(form.designation))) {
-    errors.designation = "Enter the designation in English, Malayalam or both."
+  if (!form.name.en.trim()) errors.name = "Enter the name in English."
+  if (!form.designation.en.trim()) {
+    errors.designation = "Enter the designation in English."
   }
 
-  if (!getScale(form.scaleCode)) errors.scaleCode = "Pick the scale of pay."
+  if (!form.gender) errors.gender = "Pick male or female."
 
-  const pay = payProblem(form.scaleCode, form.presentPay)
-  if (pay) errors.presentPay = pay
+  const birth = form.dateOfBirth
+  if (!birth) errors.dateOfBirth = "Enter the date of birth."
+  else if (!isIsoDate(birth)) errors.dateOfBirth = "Not a valid date."
+  else if (addYears(birth, minimumAge) > today) {
+    errors.dateOfBirth = `The employee would be under ${minimumAge}.`
+  }
+
+  // Scale and pay go together; both may be left for the increment module.
+  if (form.scaleCode || form.presentPay.trim()) {
+    if (!getScale(form.scaleCode)) errors.scaleCode = "Pick the scale of pay."
+    const pay = payProblem(form.scaleCode, form.presentPay)
+    if (pay) errors.presentPay = pay
+  }
 
   const date = form.lastIncrementDate
-  if (!date) errors.lastIncrementDate = "Enter the date of the last increment."
-  else if (!isIsoDate(date)) errors.lastIncrementDate = "Not a valid date."
+  if (date && !isIsoDate(date)) errors.lastIncrementDate = "Not a valid date."
   else if (date > today) {
     errors.lastIncrementDate = "The last increment cannot be in the future."
   }
@@ -145,8 +180,10 @@ export async function saveEmployee(
     pen,
     name: trim(form.name),
     designation: trim(form.designation),
+    gender: form.gender,
+    dateOfBirth: form.dateOfBirth,
     scaleCode: form.scaleCode,
-    presentPay: Number(form.presentPay),
+    presentPay: form.presentPay.trim() ? Number(form.presentPay) : 0,
     lastIncrementDate: form.lastIncrementDate,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
@@ -169,8 +206,30 @@ export function deleteEmployee(id: string) {
   return db.employees.delete(id)
 }
 
-/** The employee's next increment, if the coming year counts in full. */
+/**
+ * The day the employee retires: the last day of the month in which they
+ * reach the retirement age. A person reaches an age the day before the
+ * birthday, so someone born on the 1st retires at the end of the month before.
+ */
+export function retirementDate(dateOfBirth: string, age = retirementAge) {
+  return lastOfMonth(addDays(addYears(dateOfBirth, age), -1))
+}
+
+/** True when scale, pay and last increment are all entered. */
+export function hasPayDetails(employee: Employee) {
+  return (
+    !!employee.scaleCode &&
+    employee.presentPay > 0 &&
+    !!employee.lastIncrementDate
+  )
+}
+
+/**
+ * The employee's next increment, if the coming year counts in full, or null
+ * while the pay details are not all entered.
+ */
 export function nextIncrement(employee: Employee) {
+  if (!hasPayDetails(employee)) return null
   return calculateIncrement({
     scaleCode: employee.scaleCode,
     presentPay: employee.presentPay,

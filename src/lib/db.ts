@@ -36,17 +36,29 @@ export interface OfficeProfile {
   updatedAt: number
 }
 
-/** An employee saved so a clerk can pick them instead of retyping. */
+/** Decides "Sri" or "Smt" before the name in orders. */
+export type Gender = "male" | "female"
+
+/**
+ * An employee saved so a clerk can pick them instead of retyping. Adding one
+ * asks only general details; the pay details and the Malayalam name and
+ * designation are filled in later, by hand or by the modules that need them.
+ */
 export interface Employee {
   id: string
   /** Permanent Employee Number (SPARK), digits only. */
   pen: string
   name: BilingualText
   designation: BilingualText
-  /** Scale code of the current pay revision, e.g. "S7". */
+  /** "" until entered (employees saved before v4). */
+  gender: Gender | ""
+  /** ISO date, or "" until entered (employees saved before v4). */
+  dateOfBirth: string
+  /** Scale code of the current pay revision, e.g. "S7"; "" until entered. */
   scaleCode: string
+  /** 0 until entered. */
   presentPay: number
-  /** ISO date the last increment was drawn from, or of joining or promotion. */
+  /** ISO date the last increment was drawn from, or of joining or promotion; "" until entered. */
   lastIncrementDate: string
   createdAt: number
   updatedAt: number
@@ -119,5 +131,18 @@ db.version(3)
         employee.scaleCode ??= ""
         employee.presentPay ??= 0
         employee.lastIncrementDate ??= ""
+      })
+  )
+
+// v4: employees got gender and date of birth; pay details became optional.
+db.version(4)
+  .stores({ ...stores, employees: "id, pen" })
+  .upgrade((tx) =>
+    tx
+      .table("employees")
+      .toCollection()
+      .modify((employee) => {
+        employee.gender ??= ""
+        employee.dateOfBirth ??= ""
       })
   )

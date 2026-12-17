@@ -64,3 +64,36 @@ describe("database upgrade to v3", () => {
     expect(await db.employees.where("pen").equals("123456").count()).toBe(1)
   })
 })
+
+describe("database upgrade to v4", () => {
+  it("gives employees empty gender and date of birth", async () => {
+    db.close()
+    await Dexie.delete("fileboard")
+
+    const v3 = new Dexie("fileboard")
+    v3.version(3).stores({
+      officeProfile: "id",
+      employees: "id, pen",
+      documents: "id, type, updatedAt",
+    })
+    await v3.table("employees").put({
+      id: "e1",
+      pen: "123456",
+      name: { en: "Anitha K. R.", ml: "" },
+      designation: { en: "JHI", ml: "" },
+      scaleCode: "S7",
+      presentPay: 31100,
+      lastIncrementDate: "2025-06-01",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    v3.close()
+
+    await db.open()
+    const employee = await db.employees.get("e1")
+
+    expect(employee?.gender).toBe("")
+    expect(employee?.dateOfBirth).toBe("")
+    expect(employee?.presentPay).toBe(31100)
+  })
+})

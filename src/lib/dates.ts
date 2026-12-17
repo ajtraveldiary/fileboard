@@ -66,3 +66,17 @@ export function formatDate(iso: string) {
   const [y, m, d] = iso.split("-")
   return `${d}.${m}.${y}`
 }
+
+/** Last day of the month `iso` falls in. */
+export function lastOfMonth(iso: string) {
+  const date = mustParse(iso)
+  return fromUtc(
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0))
+  )
+}
+
+/** Age in completed years on `on`, for someone born on `birth`. */
+export function ageOn(birth: string, on: string) {
+  const years = Number(on.slice(0, 4)) - Number(birth.slice(0, 4))
+  return on.slice(5) < birth.slice(5) ? years - 1 : years
+}

@@ -7,6 +7,7 @@ import {
   emptyEmployeeForm,
   listEmployees,
   nextIncrement,
+  retirementDate,
   saveEmployee,
   toEmployeeForm,
   validateEmployee,
@@ -25,6 +26,8 @@ function form(overrides: Partial<EmployeeForm> = {}): EmployeeForm {
       en: "Junior Health Inspector Gr. I",
       ml: "ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ ഗ്രേഡ് I",
     },
+    gender: "female",
+    dateOfBirth: "1985-06-02",
     scaleCode: "S7",
     presentPay: "31100",
     lastIncrementDate: "2025-06-01",
@@ -37,28 +40,60 @@ describe("validateEmployee", () => {
     expect(validateEmployee(form())).toEqual({})
   })
 
-  it("names every missing field of an empty form", () => {
+  it("asks only the general details of an empty form", () => {
     expect(Object.keys(validateEmployee(emptyEmployeeForm())).sort()).toEqual([
+      "dateOfBirth",
       "designation",
-      "lastIncrementDate",
+      "gender",
       "name",
       "pen",
-      "presentPay",
-      "scaleCode",
     ])
+  })
+
+  it("leaves the Malayalam text and the pay details optional", () => {
+    const errors = validateEmployee(
+      form({
+        name: { en: "Anitha K. R.", ml: "" },
+        designation: { en: "JHI", ml: "" },
+        scaleCode: "",
+        presentPay: "",
+        lastIncrementDate: "",
+      })
+    )
+    expect(errors).toEqual({})
+  })
+
+  it("wants the name and designation in English", () => {
+    const errors = validateEmployee(
+      form({ name: { en: "", ml: "അനിത" }, designation: { en: " ", ml: "" } })
+    )
+    expect(errors.name).toMatch(/English/)
+    expect(errors.designation).toMatch(/English/)
+  })
+
+  it("keeps scale and pay together", () => {
+    expect(validateEmployee(form({ presentPay: "" })).presentPay).toMatch(
+      /basic pay/
+    )
+    expect(validateEmployee(form({ scaleCode: "" })).scaleCode).toMatch(/scale/)
+  })
+
+  it("refuses a date of birth under 18 years ago", () => {
+    const errors = validateEmployee(
+      form({ dateOfBirth: "2008-12-18" }),
+      "2026-12-17"
+    )
+    expect(errors.dateOfBirth).toMatch(/under 18/)
+    expect(
+      validateEmployee(form({ dateOfBirth: "2008-12-17" }), "2026-12-17")
+        .dateOfBirth
+    ).toBeUndefined()
   })
 
   it("takes a PEN of 6 or 7 digits, spaces allowed", () => {
     expect(validateEmployee(form({ pen: "123 4567" })).pen).toBeUndefined()
     expect(validateEmployee(form({ pen: "12345" })).pen).toMatch(/6 or 7/)
     expect(validateEmployee(form({ pen: "12345A" })).pen).toMatch(/6 or 7/)
-  })
-
-  it("is happy with the name in one language only", () => {
-    const errors = validateEmployee(
-      form({ name: { en: "", ml: "അനിത" }, designation: { en: "JHI", ml: "" } })
-    )
-    expect(errors).toEqual({})
   })
 
   it("refuses a pay that is not a stage of the scale", () => {
@@ -134,14 +169,35 @@ describe("employee storage", () => {
   it("lists employees in name order and deletes them", async () => {
     await saveEmployee(form({ pen: "200001", name: { en: "Rajan", ml: "" } }))
     await saveEmployee(form({ pen: "200002", name: { en: "anil", ml: "" } }))
-    await saveEmployee(form({ pen: "200003", name: { en: "", ml: "ബിന്ദു" } }))
+    await saveEmployee(form({ pen: "200003", name: { en: "Bindu", ml: "" } }))
 
-    const names = (await listEmployees()).map((e) => e.name.en || e.name.ml)
-    expect(names).toEqual(["anil", "Rajan", "ബിന്ദു"])
+    const names = (await listEmployees()).map((e) => e.name.en)
+    expect(names).toEqual(["anil", "Bindu", "Rajan"])
 
     const [anil] = await listEmployees()
     await deleteEmployee(anil.id)
     expect(await db.employees.count()).toBe(2)
+  })
+})
+
+describe("saving without pay details", () => {
+  it("stores no pay and has no next increment", async () => {
+    const result = await saveEmployee(
+      form({ scaleCode: "", presentPay: "", lastIncrementDate: "" })
+    )
+    if (!result.ok) throw new Error("not saved")
+    expect(result.employee.presentPay).toBe(0)
+    expect(nextIncrement(result.employee)).toBeNull()
+  })
+})
+
+describe("retirementDate", () => {
+  it("is the end of the month the employee turns 56", () => {
+    expect(retirementDate("1985-06-02")).toBe("2041-06-30")
+  })
+
+  it("is the month before for someone born on the 1st", () => {
+    expect(retirementDate("1985-06-01")).toBe("2041-05-31")
   })
 })
 
@@ -151,8 +207,8 @@ describe("nextIncrement", () => {
     if (!result.ok) throw new Error("not saved")
 
     const next = nextIncrement(result.employee)
-    expect(next.ok && next.newPay).toBe(32000)
-    expect(next.ok && next.effectiveFrom).toBe("2026-06-01")
+    expect(next?.ok && next.newPay).toBe(32000)
+    expect(next?.ok && next.effectiveFrom).toBe("2026-06-01")
   })
 })
 

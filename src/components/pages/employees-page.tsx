@@ -1,13 +1,11 @@
 import type {
   ColumnDef,
   PaginationState,
-  RowPinningState,
   SortingState,
 } from "@tanstack/react-table"
 import { useTable } from "@tanstack/react-table"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  Check,
   Filter,
   Pencil,
   Search,
@@ -17,12 +15,10 @@ import {
   X,
 } from "lucide-react"
 import {
-  createContext,
-  use,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
+  type FormEvent,
   type ReactNode,
 } from "react"
 
@@ -59,6 +55,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -75,6 +79,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
   SelectContent,
@@ -83,69 +88,35 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { formatDate, todayIso } from "@/lib/dates"
-import type { BilingualText, Employee } from "@/lib/db"
+import { ageOn, formatDate, todayIso } from "@/lib/dates"
+import type { BilingualText, Employee, Gender } from "@/lib/db"
 import {
   deleteEmployee,
   displayText,
   emptyEmployeeForm,
+  genders,
   listEmployees,
   nextIncrement,
+  retirementAge,
+  retirementDate,
   saveEmployee,
   toEmployeeForm,
   validateEmployee,
   type EmployeeErrors,
   type EmployeeForm,
 } from "@/lib/employees"
-import { calculateIncrement, type IncrementResult } from "@/lib/increment"
 import { formatRupees, getScale, getScales } from "@/lib/pay-scales"
-
-/** Row id of the employee being added, before it is saved. */
-const NEW_ROW = "new"
 
 const scaleItems = getScales().map((scale) => ({
   value: scale.code,
   label: `${scale.code} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`,
 }))
 
-type IncrementStatus = "due" | "later" | "none"
+/** Scale choices in the form, with a way back to "not entered". */
+const scaleFormItems = [{ value: "", label: "Not entered" }, ...scaleItems]
 
-const incrementStatuses: { value: IncrementStatus; label: string }[] = [
-  { value: "due", label: "Due now" },
-  { value: "later", label: "Due later" },
-  { value: "none", label: "No increment" },
-]
-
-/** One row of the grid. The new row has no saved employee yet. */
-interface EmployeeRow {
-  id: string
-  employee?: Employee
-  /** ISO date the next increment is drawn from; "" when there is none. */
-  nextDate: string
-  nextNote?: string
-  status: IncrementStatus
-}
-
-function toRow(employee: Employee, today: string): EmployeeRow {
-  const next = nextIncrement(employee)
-  if (!next.ok) {
-    return {
-      id: employee.id,
-      employee,
-      nextDate: "",
-      nextNote: next.message,
-      status: "none",
-    }
-  }
-  return {
-    id: employee.id,
-    employee,
-    nextDate: next.effectiveFrom,
-    status: next.effectiveFrom <= today ? "due" : "later",
-  }
-}
-
-const newRow: EmployeeRow = { id: NEW_ROW, nextDate: "", status: "none" }
+/** Scale filter choices; "" finds employees whose scale is not entered. */
+const scaleFilterItems = [...scaleItems, { value: "", label: "Not entered" }]
 
 function matches(employee: Employee, query: string) {
   const text = [
@@ -164,468 +135,88 @@ function matches(employee: Employee, query: string) {
     .every((word) => text.includes(word))
 }
 
-/** The next increment worked out from a form, or null while it has problems. */
-function previewIncrement(form: EmployeeForm): IncrementResult | null {
-  if (Object.keys(validateEmployee(form)).length > 0) return null
-  const next = calculateIncrement({
-    scaleCode: form.scaleCode,
-    presentPay: Number(form.presentPay),
-    lastIncrementDate: form.lastIncrementDate,
-  })
-  return next.ok ? next : null
+function NotEntered() {
+  return <span className="text-muted-foreground">—</span>
 }
 
-// ---------------------------------------------------------------------------
-// Row editing. One row at a time is in edit mode; its cells read the draft
-// from this context, so the columns never rebuild while the clerk types.
-
-interface EditState {
-  id: string
-  form: EmployeeForm
-  errors: EmployeeErrors
-  /** Errors show only after the first save attempt. */
-  tried: boolean
-  saving: boolean
-}
-
-function startEdit(id: string, form: EmployeeForm): EditState {
-  return { id, form, errors: {}, tried: false, saving: false }
-}
-
-interface EditApi {
-  editing: EditState | null
-  set: <K extends keyof EmployeeForm>(key: K, value: EmployeeForm[K]) => void
-  save: () => void
-  cancel: () => void
-  edit: (employee: Employee) => void
-  remove: (employee: Employee) => void
-}
-
-const EditContext = createContext<EditApi | null>(null)
-
-function useEdit() {
-  const api = use(EditContext)
-  if (!api) throw new Error("useEdit must be used inside EditContext")
-  return api
-}
-
-/** The edit API with row `id`'s draft, when that row is in edit mode. */
-function useRowDraft(id: string) {
-  const api = useEdit()
-  return api.editing?.id === id ? { ...api, editing: api.editing } : null
-}
-
-/** Enter saves the row, Escape cancels it. */
-function useRowKeys() {
-  const { save, cancel } = useEdit()
-  return (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      save()
-    } else if (event.key === "Escape") {
-      event.preventDefault()
-      cancel()
-    }
-  }
-}
-
-function CellError({ children }: { children?: string }) {
-  if (!children) return null
-  return (
-    <p role="alert" className="text-xs leading-snug text-destructive">
-      {children}
-    </p>
-  )
-}
-
-function TwoLanguages({ text }: { text: BilingualText }) {
-  return (
-    <div className="min-w-0">
-      <div className="truncate">{displayText(text)}</div>
-      {text.en && text.ml && (
-        <div lang="ml" className="truncate text-xs text-muted-foreground">
-          {text.ml}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function PenCell({ row }: { row: EmployeeRow }) {
-  const draft = useRowDraft(row.id)
-  const onKeyDown = useRowKeys()
-  if (!draft) {
-    return <span className="tabular-nums">{row.employee?.pen}</span>
-  }
-  const error = draft.editing.errors.pen
-  return (
-    <div className="grid gap-1">
-      <Input
-        autoFocus
-        inputMode="numeric"
-        autoComplete="off"
-        aria-label="PEN"
-        aria-invalid={!!error}
-        placeholder="123456"
-        className="h-8"
-        value={draft.editing.form.pen}
-        onChange={(event) => draft.set("pen", event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <CellError>{error}</CellError>
-    </div>
-  )
-}
-
-function BilingualCell({
-  row,
-  field,
-  label,
-  placeholder,
-}: {
-  row: EmployeeRow
-  field: "name" | "designation"
-  label: string
-  placeholder: BilingualText
-}) {
-  const draft = useRowDraft(row.id)
-  const onKeyDown = useRowKeys()
-  if (!draft) {
-    return row.employee ? <TwoLanguages text={row.employee[field]} /> : null
-  }
-  const value = draft.editing.form[field]
-  const error = draft.editing.errors[field]
-  return (
-    <div className="grid gap-1">
-      <Input
-        lang="en"
-        aria-label={`${label}, English`}
-        aria-invalid={!!error}
-        placeholder={placeholder.en}
-        className="h-8"
-        value={value.en}
-        onChange={(event) =>
-          draft.set(field, { ...value, en: event.target.value })
-        }
-        onKeyDown={onKeyDown}
-      />
-      <Input
-        lang="ml"
-        aria-label={`${label}, Malayalam`}
-        aria-invalid={!!error}
-        placeholder={placeholder.ml}
-        className="h-8"
-        value={value.ml}
-        onChange={(event) =>
-          draft.set(field, { ...value, ml: event.target.value })
-        }
-        onKeyDown={onKeyDown}
-      />
-      <CellError>{error}</CellError>
-    </div>
-  )
-}
-
-function ScaleCell({ row }: { row: EmployeeRow }) {
-  const draft = useRowDraft(row.id)
-  if (!draft) {
-    const scale = row.employee && getScale(row.employee.scaleCode)
-    return scale ? (
-      <div className="min-w-0">
-        <div>{scale.code}</div>
-        <div className="truncate text-xs text-muted-foreground tabular-nums">
-          {formatRupees(scale.min)} – {formatRupees(scale.max)}
-        </div>
-      </div>
-    ) : null
-  }
-  const error = draft.editing.errors.scaleCode
-  return (
-    <div className="grid gap-1">
-      <Select
-        items={scaleItems}
-        value={draft.editing.form.scaleCode || null}
-        onValueChange={(value) => value && draft.set("scaleCode", value)}
-      >
-        <SelectTrigger
-          size="sm"
-          className="w-full"
-          aria-label="Scale of pay"
-          aria-invalid={!!error}
-        >
-          <SelectValue placeholder="Pick a scale" />
-        </SelectTrigger>
-        <SelectContent>
-          {scaleItems.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <CellError>{error}</CellError>
-    </div>
-  )
-}
-
-function PayCell({ row }: { row: EmployeeRow }) {
-  const draft = useRowDraft(row.id)
-  const onKeyDown = useRowKeys()
-  if (!draft) {
-    return row.employee ? (
-      <span className="tabular-nums">
-        {formatRupees(row.employee.presentPay)}
-      </span>
-    ) : null
-  }
-  const error = draft.editing.errors.presentPay
-  return (
-    <div className="grid gap-1">
-      <Input
-        type="number"
-        inputMode="numeric"
-        min={0}
-        step={100}
-        aria-label="Present basic pay"
-        aria-invalid={!!error}
-        placeholder="31100"
-        className="h-8"
-        value={draft.editing.form.presentPay}
-        onChange={(event) => draft.set("presentPay", event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <CellError>{error}</CellError>
-    </div>
-  )
-}
-
-function LastIncrementCell({ row }: { row: EmployeeRow }) {
-  const draft = useRowDraft(row.id)
-  const onKeyDown = useRowKeys()
-  if (!draft) {
-    return row.employee ? (
-      <span className="tabular-nums">
-        {formatDate(row.employee.lastIncrementDate)}
-      </span>
-    ) : null
-  }
-  const error = draft.editing.errors.lastIncrementDate
-  return (
-    <div className="grid gap-1">
-      <Input
-        type="date"
-        max={todayIso()}
-        aria-label="Date of last increment, or of joining or promotion"
-        title="Date of last increment, or of joining or promotion"
-        aria-invalid={!!error}
-        className="h-8"
-        value={draft.editing.form.lastIncrementDate}
-        onChange={(event) => draft.set("lastIncrementDate", event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <CellError>{error}</CellError>
-    </div>
-  )
-}
-
-function NextIncrementCell({ row }: { row: EmployeeRow }) {
-  const draft = useRowDraft(row.id)
-  if (draft) {
-    const next = previewIncrement(draft.editing.form)
-    return next ? (
-      <span className="text-muted-foreground tabular-nums">
-        {formatDate(next.effectiveFrom)}
-      </span>
-    ) : (
-      <span className="text-muted-foreground">—</span>
-    )
-  }
-  if (!row.nextDate) {
-    return (
-      <span className="text-muted-foreground" title={row.nextNote}>
-        None
-      </span>
-    )
-  }
-  return (
-    <span className="flex items-center gap-2 tabular-nums">
-      {formatDate(row.nextDate)}
-      {row.status === "due" && <Badge variant="warning-light">Due</Badge>}
-    </span>
-  )
-}
-
-function ActionsCell({ row }: { row: EmployeeRow }) {
-  const api = useEdit()
-  const draft = useRowDraft(row.id)
-
-  if (draft) {
-    const saveLabel = row.id === NEW_ROW ? "Add employee" : "Save changes"
-    return (
-      <div className="flex justify-end gap-1">
-        <Button
-          size="icon-sm"
-          aria-label={saveLabel}
-          title={saveLabel}
-          disabled={draft.editing.saving}
-          onClick={(event) => {
-            event.stopPropagation()
-            draft.save()
-          }}
-        >
-          {draft.editing.saving ? <Spinner /> : <Check />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Cancel"
-          title="Cancel"
-          onClick={(event) => {
-            event.stopPropagation()
-            draft.cancel()
-          }}
-        >
-          <X />
-        </Button>
-      </div>
-    )
-  }
-
-  const { employee } = row
-  if (!employee) return null
-  const name = displayText(employee.name)
-  const busy = api.editing !== null
-  return (
-    <div className="flex justify-end gap-1">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Edit ${name}`}
-        title="Edit"
-        disabled={busy}
-        onClick={(event) => {
-          event.stopPropagation()
-          api.edit(employee)
-        }}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Delete ${name}`}
-        title="Delete"
-        disabled={busy}
-        onClick={(event) => {
-          event.stopPropagation()
-          api.remove(employee)
-        }}
-      >
-        <Trash2 />
-      </Button>
-    </div>
-  )
-}
-
-const columns: ColumnDef<DataGridFeatures, EmployeeRow>[] = [
+const columns: ColumnDef<DataGridFeatures, Employee>[] = [
   {
     id: "pen",
-    accessorFn: (row) => row.employee?.pen ?? "",
+    accessorKey: "pen",
     header: ({ column }) => (
       <DataGridColumnHeader title="PEN" column={column} />
     ),
-    cell: ({ row }) => <PenCell row={row.original} />,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.pen}</span>,
     sortFn: "basic",
-    size: 130,
+    size: 120,
   },
   {
     id: "name",
-    accessorFn: (row) => (row.employee ? displayText(row.employee.name) : ""),
+    accessorFn: (employee) => displayText(employee.name),
     header: ({ column }) => (
       <DataGridColumnHeader title="Name" column={column} />
     ),
     cell: ({ row }) => (
-      <BilingualCell
-        row={row.original}
-        field="name"
-        label="Name"
-        placeholder={{ en: "Name in English", ml: "പേര് മലയാളത്തിൽ" }}
-      />
-    ),
-    sortFn: "text",
-    size: 220,
-  },
-  {
-    id: "designation",
-    accessorFn: (row) =>
-      row.employee ? displayText(row.employee.designation) : "",
-    header: ({ column }) => (
-      <DataGridColumnHeader title="Designation" column={column} />
-    ),
-    cell: ({ row }) => (
-      <BilingualCell
-        row={row.original}
-        field="designation"
-        label="Designation"
-        placeholder={{ en: "Designation in English", ml: "തസ്തിക മലയാളത്തിൽ" }}
-      />
+      <div className="truncate">{displayText(row.original.name)}</div>
     ),
     sortFn: "text",
     size: 240,
   },
   {
+    id: "designation",
+    accessorFn: (employee) => displayText(employee.designation),
+    header: ({ column }) => (
+      <DataGridColumnHeader title="Designation" column={column} />
+    ),
+    cell: ({ row }) => (
+      <div className="truncate">{displayText(row.original.designation)}</div>
+    ),
+    sortFn: "text",
+    size: 260,
+  },
+  {
     id: "scale",
     // By the scale's minimum, so S2 sorts before S10.
-    accessorFn: (row) =>
-      row.employee ? (getScale(row.employee.scaleCode)?.min ?? 0) : 0,
+    accessorFn: (employee) => getScale(employee.scaleCode)?.min ?? 0,
     header: ({ column }) => (
-      <DataGridColumnHeader title="Scale" column={column} />
+      <DataGridColumnHeader title="Scale of pay" column={column} />
     ),
-    cell: ({ row }) => <ScaleCell row={row.original} />,
+    cell: ({ row }) => {
+      const scale = getScale(row.original.scaleCode)
+      if (!scale) return <NotEntered />
+      return (
+        <div className="min-w-0">
+          <div>{scale.code}</div>
+          <div className="truncate text-xs text-muted-foreground tabular-nums">
+            {formatRupees(scale.min)} – {formatRupees(scale.max)}
+          </div>
+        </div>
+      )
+    },
     sortFn: "basic",
     size: 170,
   },
   {
     id: "pay",
-    accessorFn: (row) => row.employee?.presentPay ?? 0,
+    accessorKey: "presentPay",
     header: ({ column }) => (
       <DataGridColumnHeader title="Basic pay (Rs)" column={column} />
     ),
-    cell: ({ row }) => <PayCell row={row.original} />,
+    cell: ({ row }) =>
+      row.original.presentPay ? (
+        <span className="tabular-nums">
+          {formatRupees(row.original.presentPay)}
+        </span>
+      ) : (
+        <NotEntered />
+      ),
     sortFn: "basic",
-    size: 130,
-  },
-  {
-    id: "lastIncrement",
-    accessorFn: (row) => row.employee?.lastIncrementDate ?? "",
-    header: ({ column }) => (
-      <DataGridColumnHeader title="Last increment" column={column} />
-    ),
-    cell: ({ row }) => <LastIncrementCell row={row.original} />,
-    sortFn: "basic",
-    size: 150,
-  },
-  {
-    id: "next",
-    accessorFn: (row) => row.nextDate,
-    header: ({ column }) => (
-      <DataGridColumnHeader title="Next increment" column={column} />
-    ),
-    cell: ({ row }) => <NextIncrementCell row={row.original} />,
-    sortFn: "basic",
-    size: 150,
-  },
-  {
-    id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
-    cell: ({ row }) => <ActionsCell row={row.original} />,
-    enableSorting: false,
-    size: 90,
+    size: 140,
   },
 ]
 
 // ---------------------------------------------------------------------------
-// Toolbar filters.
+// Toolbar filter.
 
 function CheckboxFilter<T extends string>({
   label,
@@ -659,7 +250,7 @@ function CheckboxFilter<T extends string>({
             otherwise overflow the list and show a scrollbar. */}
         <div className="-my-2 grid max-h-72 gap-3 overflow-y-auto py-2">
           {shown.map((option) => {
-            const id = `filter-${label}-${option.value}`
+            const id = `filter-${label}-${option.value || "none"}`
             return (
               <div key={option.value} className="flex items-center gap-2.5">
                 <Checkbox
@@ -692,9 +283,303 @@ function CheckboxFilter<T extends string>({
 }
 
 // ---------------------------------------------------------------------------
-// Dialogs.
+// Add / edit form.
+
+function TextField({
+  id,
+  label,
+  error,
+  className,
+  ...props
+}: {
+  id: string
+  label: string
+  error?: string
+} & React.ComponentProps<typeof Input>) {
+  return (
+    <Field data-invalid={error ? true : undefined} className={className}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input id={id} aria-invalid={!!error} {...props} />
+      {error && <FieldError>{error}</FieldError>}
+    </Field>
+  )
+}
+
+function GenderField({
+  value,
+  error,
+  onChange,
+}: {
+  value: Gender | ""
+  error?: string
+  onChange: (value: Gender) => void
+}) {
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel id="employee-gender-label">Gender</FieldLabel>
+      <RadioGroup
+        aria-labelledby="employee-gender-label"
+        value={value}
+        onValueChange={(next) => onChange(next as Gender)}
+        className="flex h-8 items-center gap-6"
+      >
+        {genders.map((gender) => {
+          const id = `employee-gender-${gender.value}`
+          return (
+            <div key={gender.value} className="flex items-center gap-2">
+              <RadioGroupItem
+                id={id}
+                value={gender.value}
+                aria-invalid={!!error}
+              />
+              <Label htmlFor={id} className="font-normal">
+                {gender.label}
+                <span className="text-muted-foreground">({gender.title})</span>
+              </Label>
+            </div>
+          )
+        })}
+      </RadioGroup>
+      {error && <FieldError>{error}</FieldError>}
+    </Field>
+  )
+}
+
+/**
+ * The form inside the add / edit dialog. Adding asks only the general
+ * details; editing shows every detail, Malayalam and pay included.
+ */
+function EmployeeFormBody({
+  employee,
+  onSaved,
+}: {
+  employee?: Employee
+  onSaved: () => void
+}) {
+  const adding = !employee
+  const [form, setForm] = useState<EmployeeForm>(() =>
+    employee ? toEmployeeForm(employee) : emptyEmployeeForm()
+  )
+  const [errors, setErrors] = useState<EmployeeErrors>({})
+  // Errors show only after the first save attempt.
+  const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  function set<K extends keyof EmployeeForm>(key: K, value: EmployeeForm[K]) {
+    const next = { ...form, [key]: value }
+    setForm(next)
+    if (tried) setErrors(validateEmployee(next))
+  }
+
+  function setText(
+    key: "name" | "designation",
+    language: keyof BilingualText,
+    value: string
+  ) {
+    set(key, { ...form[key], [language]: value })
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (saving) return
+    setTried(true)
+    setSaving(true)
+    const result = await saveEmployee(form, employee?.id)
+    setSaving(false)
+    if (result.ok) onSaved()
+    else setErrors(result.errors)
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>{adding ? "New employee" : "Edit employee"}</DialogTitle>
+        <DialogDescription>
+          {adding
+            ? "General details only. The Malayalam name and the pay details can be added later from the employee's details, and the orders you make fill them in too."
+            : "Malayalam and pay details are optional. Orders you make also update them."}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          id="employee-pen"
+          label="PEN"
+          autoFocus
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="123456"
+          value={form.pen}
+          error={errors.pen}
+          onChange={(event) => set("pen", event.target.value)}
+        />
+        <TextField
+          id="employee-name-en"
+          label={adding ? "Name" : "Name in English"}
+          lang="en"
+          placeholder="Name in English"
+          value={form.name.en}
+          error={errors.name}
+          onChange={(event) => setText("name", "en", event.target.value)}
+          className={adding ? "sm:col-span-2" : "sm:col-start-1"}
+        />
+        {!adding && (
+          <TextField
+            id="employee-name-ml"
+            label="Name in Malayalam"
+            lang="ml"
+            placeholder="പേര് മലയാളത്തിൽ"
+            value={form.name.ml}
+            onChange={(event) => setText("name", "ml", event.target.value)}
+          />
+        )}
+        <TextField
+          id="employee-designation-en"
+          label={adding ? "Designation" : "Designation in English"}
+          lang="en"
+          placeholder="Designation in English"
+          value={form.designation.en}
+          error={errors.designation}
+          onChange={(event) => setText("designation", "en", event.target.value)}
+          className={adding ? "sm:col-span-2" : undefined}
+        />
+        {!adding && (
+          <TextField
+            id="employee-designation-ml"
+            label="Designation in Malayalam"
+            lang="ml"
+            placeholder="തസ്തിക മലയാളത്തിൽ"
+            value={form.designation.ml}
+            onChange={(event) =>
+              setText("designation", "ml", event.target.value)
+            }
+          />
+        )}
+        <GenderField
+          value={form.gender}
+          error={errors.gender}
+          onChange={(value) => set("gender", value)}
+        />
+        <TextField
+          id="employee-dob"
+          label="Date of birth"
+          type="date"
+          max={todayIso()}
+          value={form.dateOfBirth}
+          error={errors.dateOfBirth}
+          onChange={(event) => set("dateOfBirth", event.target.value)}
+        />
+      </div>
+
+      {!adding && (
+        <FieldSet className="gap-3">
+          <FieldLegend variant="label">Pay</FieldLegend>
+          <FieldDescription className="-mt-2">
+            Optional. Needed for increment orders, which fill them in too.
+          </FieldDescription>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field data-invalid={errors.scaleCode ? true : undefined}>
+              <FieldLabel htmlFor="employee-scale">Scale of pay</FieldLabel>
+              <Select
+                items={scaleFormItems}
+                value={form.scaleCode}
+                onValueChange={(value) => set("scaleCode", value ?? "")}
+              >
+                <SelectTrigger
+                  id="employee-scale"
+                  className="w-full"
+                  aria-invalid={!!errors.scaleCode}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {scaleFormItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.scaleCode && <FieldError>{errors.scaleCode}</FieldError>}
+            </Field>
+            <TextField
+              id="employee-pay"
+              label="Basic pay (Rs)"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={100}
+              placeholder="31100"
+              value={form.presentPay}
+              error={errors.presentPay}
+              onChange={(event) => set("presentPay", event.target.value)}
+            />
+            <TextField
+              id="employee-last-increment"
+              label="Last increment"
+              title="Date of last increment, or of joining or promotion"
+              type="date"
+              max={todayIso()}
+              value={form.lastIncrementDate}
+              error={errors.lastIncrementDate}
+              onChange={(event) => set("lastIncrementDate", event.target.value)}
+            />
+          </div>
+        </FieldSet>
+      )}
+
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" />}>
+          Cancel
+        </DialogClose>
+        <Button type="submit" disabled={saving}>
+          {saving ? <Spinner /> : adding ? <UserPlus /> : null}
+          {adding ? "Add employee" : "Save changes"}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+/** What the add / edit dialog shows. A new `key` starts a fresh form. */
+interface FormDialogState {
+  open: boolean
+  /** The employee being edited; none when adding. */
+  employee?: Employee
+  key: number
+}
+
+function EmployeeDialog({
+  state,
+  onOpenChange,
+}: {
+  state: FormDialogState
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={state.open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className={
+          state.employee
+            ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+            : "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        }
+      >
+        <EmployeeFormBody
+          key={state.key}
+          employee={state.employee}
+          onSaved={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Details popup and delete dialog.
 
 function BilingualValue({ text }: { text: BilingualText }) {
+  if (!text.en && !text.ml) return <NotEntered />
   return (
     <>
       {text.en && <div>{text.en}</div>}
@@ -722,44 +607,88 @@ function clickAnchor(row: Element, clientX: number): VirtualElement {
   }
 }
 
+function employeeDetails(employee: Employee): [string, ReactNode][] {
+  const today = todayIso()
+  const gender = genders.find((item) => item.value === employee.gender)
+  const scale = getScale(employee.scaleCode)
+  const next = nextIncrement(employee)
+  const birth = employee.dateOfBirth
+
+  return [
+    ["PEN", employee.pen],
+    ["Name", <BilingualValue text={employee.name} />],
+    ["Designation", <BilingualValue text={employee.designation} />],
+    ["Gender", gender ? `${gender.label} (${gender.title})` : <NotEntered />],
+    [
+      "Date of birth",
+      birth ? (
+        `${formatDate(birth)} (age ${ageOn(birth, today)})`
+      ) : (
+        <NotEntered />
+      ),
+    ],
+    [
+      "Retirement",
+      birth ? (
+        `${formatDate(retirementDate(birth))} (at ${retirementAge})`
+      ) : (
+        <NotEntered />
+      ),
+    ],
+    [
+      "Scale of pay",
+      scale ? (
+        `${scale.code} · Rs ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`
+      ) : (
+        <NotEntered />
+      ),
+    ],
+    [
+      "Basic pay",
+      employee.presentPay ? (
+        `Rs ${formatRupees(employee.presentPay)}`
+      ) : (
+        <NotEntered />
+      ),
+    ],
+    [
+      "Last increment",
+      employee.lastIncrementDate ? (
+        formatDate(employee.lastIncrementDate)
+      ) : (
+        <NotEntered />
+      ),
+    ],
+    [
+      "Next increment",
+      next === null ? (
+        <span className="text-muted-foreground">
+          Needs scale, basic pay and last increment
+        </span>
+      ) : next.ok ? (
+        `Rs ${formatRupees(next.amount)} from ${formatDate(next.effectiveFrom)}, pay Rs ${formatRupees(next.newPay)}`
+      ) : (
+        next.message
+      ),
+    ],
+  ]
+}
+
 function DetailsPopover({
   employee,
   anchor,
   open,
   onOpenChange,
   onEdit,
+  onDelete,
 }: {
   employee?: Employee
   anchor?: VirtualElement
   open: boolean
   onOpenChange: (open: boolean) => void
   onEdit: (employee: Employee) => void
+  onDelete: (employee: Employee) => void
 }) {
-  const scale = employee && getScale(employee.scaleCode)
-  const next = employee && nextIncrement(employee)
-
-  const details: [string, ReactNode][] = employee
-    ? [
-        ["PEN", employee.pen],
-        ["Name", <BilingualValue text={employee.name} />],
-        ["Designation", <BilingualValue text={employee.designation} />],
-        [
-          "Scale of pay",
-          scale
-            ? `${scale.code} · Rs ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`
-            : employee.scaleCode,
-        ],
-        ["Basic pay", `Rs ${formatRupees(employee.presentPay)}`],
-        ["Last increment", formatDate(employee.lastIncrementDate)],
-        [
-          "Next increment",
-          next?.ok
-            ? `Rs ${formatRupees(next.amount)} from ${formatDate(next.effectiveFrom)}, pay Rs ${formatRupees(next.newPay)}`
-            : (next?.message ?? "None"),
-        ],
-      ]
-    : []
-
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverContent anchor={anchor} align="start" className="w-96 gap-3 p-4">
@@ -770,32 +699,48 @@ function DetailsPopover({
           </PopoverDescription>
         </PopoverHeader>
         <dl className="grid gap-2">
-          {details.map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[7rem_1fr] gap-2">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </div>
-          ))}
+          {employee &&
+            employeeDetails(employee).map(([label, value]) => (
+              <div key={label} className="grid grid-cols-[7rem_1fr] gap-2">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="tabular-nums">{value}</dd>
+              </div>
+            ))}
         </dl>
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-between gap-2">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
-          <Button
-            size="sm"
+            className="text-destructive hover:text-destructive"
             onClick={() => {
               if (!employee) return
               onOpenChange(false)
-              onEdit(employee)
+              onDelete(employee)
             }}
           >
-            <Pencil />
-            Edit
+            <Trash2 />
+            Delete
           </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+            >
+              Close
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (!employee) return
+                onOpenChange(false)
+                onEdit(employee)
+              }}
+            >
+              <Pencil />
+              Edit
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
@@ -848,17 +793,22 @@ interface DialogState<T> {
   value?: T
 }
 
-function EmployeeTable({ employees }: { employees: Employee[] }) {
-  const today = todayIso()
+function EmployeeTable({
+  employees,
+  onAdd,
+  onEdit,
+}: {
+  employees: Employee[]
+  onAdd: () => void
+  onEdit: (employee: Employee) => void
+}) {
   const [query, setQuery] = useState("")
   const [scaleFilter, setScaleFilter] = useState<string[]>([])
-  const [statusFilter, setStatusFilter] = useState<IncrementStatus[]>([])
   const [sorting, setSorting] = useState<SortingState>([])
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 25,
   })
-  const [editing, setEditing] = useState<EditState | null>(null)
   const [details, setDetails] = useState<
     DialogState<Employee> & { anchor?: VirtualElement }
   >({ open: false })
@@ -869,22 +819,14 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
     open: false,
   })
 
-  const allRows = useMemo(
-    () => employees.map((employee) => toRow(employee, today)),
-    [employees, today]
-  )
-
   const rows = useMemo(
     () =>
-      allRows.filter(
-        (row) =>
-          row.employee &&
-          matches(row.employee, query.trim()) &&
-          (scaleFilter.length === 0 ||
-            scaleFilter.includes(row.employee.scaleCode)) &&
-          (statusFilter.length === 0 || statusFilter.includes(row.status))
+      employees.filter(
+        (employee) =>
+          matches(employee, query.trim()) &&
+          (scaleFilter.length === 0 || scaleFilter.includes(employee.scaleCode))
       ),
-    [allRows, query, scaleFilter, statusFilter]
+    [employees, query, scaleFilter]
   )
 
   const scaleCounts = useMemo(() => {
@@ -895,101 +837,39 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
     return counts
   }, [employees])
 
-  const statusCounts = useMemo(() => {
-    const counts: Partial<Record<IncrementStatus, number>> = {}
-    for (const row of allRows) {
-      counts[row.status] = (counts[row.status] ?? 0) + 1
-    }
-    return counts
-  }, [allRows])
-
-  const adding = editing?.id === NEW_ROW
-  // The new row is pinned on top, whatever the sort, filters or page.
-  const data = useMemo(
-    () => (adding ? [newRow, ...rows] : rows),
-    [adding, rows]
-  )
-  const rowPinning: RowPinningState = {
-    top: adding ? [NEW_ROW] : [],
-    bottom: [],
-  }
+  // The popup shows the saved record, so an edit shows up in it at once.
+  const shown =
+    details.value &&
+    (employees.find((employee) => employee.id === details.value?.id) ??
+      details.value)
 
   const resetPage = () =>
     setPagination((current) => ({ ...current, pageIndex: 0 }))
 
-  const addEmployee = () => setEditing(startEdit(NEW_ROW, emptyEmployeeForm()))
-
-  const api: EditApi = {
-    editing,
-    set: (key, value) =>
-      setEditing((current) => {
-        if (!current) return current
-        const form = { ...current.form, [key]: value }
-        return {
-          ...current,
-          form,
-          errors: current.tried ? validateEmployee(form) : current.errors,
-        }
-      }),
-    save: async () => {
-      if (!editing || editing.saving) return
-      setEditing({ ...editing, saving: true, tried: true })
-      const id = editing.id === NEW_ROW ? undefined : editing.id
-      const result = await saveEmployee(editing.form, id)
-      setEditing((current) =>
-        result.ok || !current
-          ? null
-          : { ...current, saving: false, errors: result.errors }
-      )
-    },
-    cancel: () => setEditing(null),
-    edit: (employee) =>
-      setEditing(startEdit(employee.id, toEmployeeForm(employee))),
-    remove: (employee) => setDeleting({ open: true, value: employee }),
-  }
-
   const table = useTable({
     features: dataGridFeatures,
     columns,
-    data,
-    getRowId: (row: EmployeeRow) => row.id,
-    state: { pagination, sorting, rowPinning },
-    // Saving replaces `data`; without this the grid would jump to page 1.
+    data: rows,
+    getRowId: (employee: Employee) => employee.id,
+    state: { pagination, sorting },
+    // Saving replaces the data; without this the grid would jump to page 1.
     autoResetPageIndex: false,
     onPaginationChange: setPagination,
     onSortingChange: setSorting,
   })
 
-  if (employees.length === 0 && !editing) {
-    return <EmptyState onAdd={addEmployee} />
-  }
-
-  const filtered =
-    query.trim() !== "" || scaleFilter.length > 0 || statusFilter.length > 0
+  const filtered = query.trim() !== "" || scaleFilter.length > 0
 
   return (
-    <EditContext value={api}>
+    <>
       <DataGrid
         table={table}
         recordCount={rows.length}
-        onRowClick={(row) => {
-          if (row.employee && editing?.id !== row.id) {
-            setDetails({
-              open: true,
-              value: row.employee,
-              anchor: clicked.current,
-            })
-          }
-        }}
-        getRowStatus={(row) =>
-          row.id === NEW_ROW
-            ? "new"
-            : editing?.id === row.id
-              ? "dirty"
-              : undefined
+        onRowClick={(employee) =>
+          setDetails({ open: true, value: employee, anchor: clicked.current })
         }
-        emptyMessage="No employee matches the search or filters."
-        tableLayout={{ headerBackground: true, rowsPinnable: true }}
+        emptyMessage="No employee matches the search or filter."
+        tableLayout={{ headerBackground: true }}
       >
         <Card
           className="w-full gap-0 py-0"
@@ -1031,21 +911,11 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
               </InputGroup>
               <CheckboxFilter
                 label="Scale"
-                options={scaleItems}
+                options={scaleFilterItems}
                 counts={scaleCounts}
                 selected={scaleFilter}
                 onChange={(value) => {
                   setScaleFilter(value)
-                  resetPage()
-                }}
-              />
-              <CheckboxFilter
-                label="Increment"
-                options={incrementStatuses}
-                counts={statusCounts}
-                selected={statusFilter}
-                onChange={(value) => {
-                  setStatusFilter(value)
                   resetPage()
                 }}
               />
@@ -1055,7 +925,6 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                   onClick={() => {
                     setQuery("")
                     setScaleFilter([])
-                    setStatusFilter([])
                     resetPage()
                   }}
                 >
@@ -1063,7 +932,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                 </Button>
               )}
             </div>
-            <Button onClick={addEmployee} disabled={editing !== null}>
+            <Button onClick={onAdd}>
               <UserPlus />
               New employee
             </Button>
@@ -1082,18 +951,19 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
       </DataGrid>
 
       <DetailsPopover
-        employee={details.value}
+        employee={shown}
         anchor={details.anchor}
         open={details.open}
         onOpenChange={(open) => setDetails((state) => ({ ...state, open }))}
-        onEdit={api.edit}
+        onEdit={onEdit}
+        onDelete={(employee) => setDeleting({ open: true, value: employee })}
       />
       <DeleteDialog
         employee={deleting.value}
         open={deleting.open}
         onOpenChange={(open) => setDeleting((state) => ({ ...state, open }))}
       />
-    </EditContext>
+    </>
   )
 }
 
@@ -1106,8 +976,8 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
         </EmptyMedia>
         <EmptyTitle>No employees yet</EmptyTitle>
         <EmptyDescription>
-          Add the employees of your office with their scale, pay and last
-          increment. The next increment date is worked out for you.
+          Add the employees of your office with their PEN, name, designation,
+          gender and date of birth. Pay details can be added later.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -1122,18 +992,32 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
 
 export function EmployeesPage() {
   const employees = useLiveQuery(listEmployees)
+  const [form, setForm] = useState<FormDialogState>({ open: false, key: 0 })
+
+  const openForm = (employee?: Employee) =>
+    setForm((current) => ({ open: true, employee, key: current.key + 1 }))
 
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Employees"
-        description="Save employees once and pick them in increment orders. Click a row for details; use the pencil to edit it in place. Kept in this browser on this device."
+        description="Save employees once and pick them in orders. Click a row to see all details and edit them. Kept in this browser on this device."
       />
       {employees === undefined ? (
         <EmployeeTableSkeleton />
+      ) : employees.length === 0 ? (
+        <EmptyState onAdd={() => openForm()} />
       ) : (
-        <EmployeeTable employees={employees} />
+        <EmployeeTable
+          employees={employees}
+          onAdd={() => openForm()}
+          onEdit={openForm}
+        />
       )}
+      <EmployeeDialog
+        state={form}
+        onOpenChange={(open) => setForm((current) => ({ ...current, open }))}
+      />
     </div>
   )
 }

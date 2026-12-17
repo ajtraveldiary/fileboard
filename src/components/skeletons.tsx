@@ -107,7 +107,6 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
       <div className="overflow-hidden rounded-lg border">
         <div className="flex items-center gap-6 border-b bg-muted/40 px-4 py-3">
           {cells}
-          <Skeleton className="h-4 w-14 shrink-0 opacity-0" />
         </div>
         {repeat(rows).map((index) => (
           <div
@@ -115,10 +114,6 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
             className="flex items-center gap-6 border-b px-4 py-3 last:border-b-0"
           >
             {cells}
-            <div className="flex w-14 shrink-0 justify-end gap-1">
-              <Skeleton className="size-6 rounded-md" />
-              <Skeleton className="size-6 rounded-md" />
-            </div>
           </div>
         ))}
       </div>
