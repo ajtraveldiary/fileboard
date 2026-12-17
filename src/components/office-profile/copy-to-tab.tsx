@@ -8,12 +8,13 @@ import {
   DraftActions,
   DraftInput,
   EditDialog,
+  type EditState,
   NotEntered,
   openEdit,
-  RecordTable,
-  type EditState,
   type PopupState,
   type RecordColumns,
+  RecordTable,
+  RowOpener,
 } from "@/components/record-table"
 import { Button } from "@/components/ui/button"
 import type { CopyToEntry } from "@/lib/db"
@@ -121,14 +122,15 @@ function columns(
             />
           )
         }
-        return record.en ? (
-          <div className="truncate">{record.en}</div>
-        ) : (
-          <NotEntered />
+        return (
+          <RowOpener className="truncate">
+            {record.en || <NotEntered />}
+          </RowOpener>
         )
       },
       enableSorting: false,
-      size: 320,
+      // Fits a phone beside the buttons; wider screens stretch it.
+      size: 200,
     },
     {
       id: "ml",
@@ -157,7 +159,7 @@ function columns(
         )
       },
       enableSorting: false,
-      size: 320,
+      size: 200,
     },
     {
       id: "actions",
@@ -206,7 +208,13 @@ export function CopyToTab({ entries }: { entries: CopyToEntry[] }) {
         emptyForm={emptyCopyToForm}
         validate={validateCopyTo}
         save={(form) => saveCopyToLine(form)}
-        emptyMessage="No lines yet. Add the usual lines, or click New line."
+        empty={{
+          icon: <ListPlus />,
+          title: "No Copy to lines yet",
+          description:
+            "Add the usual lines (Treasury, the employees, PF, office copy), or click New line.",
+        }}
+        phoneColumns={["en", "actions"]}
         onRowClick={(entry) => setEditing(openEdit(entry))}
         actions={
           entries.length === 0 && (

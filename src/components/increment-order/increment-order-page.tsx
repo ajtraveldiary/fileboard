@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Save,
 } from "lucide-react"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   useBlocker,
   useLocation,
@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
+import { saveErrorText } from "@/lib/app-errors"
 import type { DocumentLanguage, Employee, OfficeProfile } from "@/lib/db"
 import type { DocModel } from "@/lib/doc-blocks"
 import { clearEditedText } from "@/lib/edited-text"
@@ -192,6 +193,10 @@ function OrderEditor({
   // Problems show only after the first save attempt.
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Why the last save failed in the browser's storage, if it did.
+  const [saveError, setSaveError] = useState<string>()
+  // Counts saves that were stopped, to bring the reason into view.
+  const [stopped, setStopped] = useState(0)
   const [showPreview, setShowPreview] = useState(true)
   const [notice, setNotice] = useState(
     () => (location.state as OrderRouteState | null)?.notice
@@ -253,10 +258,23 @@ function OrderEditor({
   async function save(thenEdit = false) {
     if (saving) return
     setTried(true)
-    if (problems > 0) return
+    if (problems > 0) {
+      setStopped((count) => count + 1)
+      return
+    }
     setSaving(true)
-    const result = await saveIncrementOrder(form, documentId)
-    setSaving(false)
+    setSaveError(undefined)
+    let result: SaveOrderResult
+    try {
+      result = await saveIncrementOrder(form, documentId)
+    } catch (error) {
+      console.error(error)
+      setSaveError(saveErrorText(error))
+      setStopped((count) => count + 1)
+      return
+    } finally {
+      setSaving(false)
+    }
     if (!result.ok) return
 
     const message = savedNotice(result)
@@ -292,8 +310,54 @@ function OrderEditor({
 
   async function rebuild() {
     setAskRebuild(false)
-    if (documentId) await clearEditedText(documentId)
+    try {
+      if (documentId) await clearEditedText(documentId)
+    } catch (error) {
+      console.error(error)
+      setSaveError(saveErrorText(error))
+    }
   }
+
+  // A save stopped by problems or by the browser may be pressed far down
+  // the page (or with Ctrl+S): scroll its alert into view.
+  useEffect(() => {
+    if (stopped === 0) return
+    document
+      .getElementById("order-save-alert")
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [stopped])
+
+  // Ctrl+S saves, as in the text editor. Read through a ref, so the
+  // listener is added once.
+  const saveRef = useRef(save)
+  useEffect(() => {
+    saveRef.current = save
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        event.preventDefault()
+        // Not while a popup is open: its own changes are not in the form yet.
+        if (document.querySelector("[role=dialog][data-open]")) return
+        void saveRef.current()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  // Closing the tab or reloading with changes not saved or downloaded asks
+  // first, as leaving for another page in the app does.
+  useEffect(() => {
+    if (!unkept) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [unkept])
 
   function startOver() {
     setAskStartOver(false)
@@ -386,7 +450,7 @@ function OrderEditor({
       >
         <div className="grid grid-cols-1 gap-6">
           {tried && problems > 0 && (
-            <Alert variant="destructive">
+            <Alert id="order-save-alert" variant="destructive">
               <CircleAlert />
               <AlertTitle>
                 {problems === 1
@@ -397,6 +461,13 @@ function OrderEditor({
                 They are marked in the order details and in the Status column.
                 Click an employee to fill in what is missing.
               </AlertDescription>
+            </Alert>
+          )}
+          {saveError && !(tried && problems > 0) && (
+            <Alert id="order-save-alert" variant="destructive">
+              <CircleAlert />
+              <AlertTitle>The order was not saved</AlertTitle>
+              <AlertDescription>{saveError}</AlertDescription>
             </Alert>
           )}
           {copiedFrom !== undefined && !documentId && (
@@ -472,6 +543,24 @@ function OrderEditor({
             <OrderPreview model={model} />
           </div>
         )}
+      </div>
+
+      {/* On phones the buttons at the top are far away once the form is
+          filled: Save and Download stay at the bottom of the screen. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-6 -mb-4 flex items-center justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur md:hidden print:hidden">
+        <ExportMenu
+          model={model}
+          fileName={orderExportName(form)}
+          onDownload={() => setDownloadedJson(formJson)}
+        />
+        <Button onClick={() => void save()} disabled={saving}>
+          {saving ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Save data-icon="inline-start" />
+          )}
+          {saving ? "Saving…" : "Save order"}
+        </Button>
       </div>
 
       {/* What "Download → PDF" (or Ctrl+P) prints: the order alone. */}

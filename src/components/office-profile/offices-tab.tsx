@@ -12,12 +12,13 @@ import {
   DraftActions,
   DraftInput,
   EditDialog,
+  type EditState,
   NotEntered,
   openEdit,
-  RecordTable,
-  type EditState,
   type PopupState,
   type RecordColumns,
+  RecordTable,
+  RowOpener,
 } from "@/components/record-table"
 import { TextField } from "@/components/text-field"
 import type { Office } from "@/lib/db"
@@ -67,11 +68,20 @@ function columns(defaultId: string): RecordColumns<Office> {
       cell: ({ row }) => {
         const { record } = row.original
         if (record) {
+          const place = displayText(record.place)
           return (
-            <BilingualCell
-              text={record.name}
-              badge={record.id === defaultId && <DefaultBadge />}
-            />
+            <RowOpener>
+              <BilingualCell
+                text={record.name}
+                badge={record.id === defaultId && <DefaultBadge />}
+              />
+              {/* Phones show this column alone: the place here. */}
+              {place && (
+                <span className="block truncate text-xs text-muted-foreground md:hidden">
+                  {place}
+                </span>
+              )}
+            </RowOpener>
           )
         }
         return (
@@ -205,7 +215,13 @@ export function OfficesTab({
         emptyForm={emptyOfficeForm}
         validate={validateOffice}
         save={(form) => saveOffice(form)}
-        emptyMessage="No offices yet. Click New office to add the office orders are issued from."
+        empty={{
+          icon: <Building2 />,
+          title: "No offices yet",
+          description:
+            "Click New office to add the office orders are issued from.",
+        }}
+        phoneColumns={["name"]}
         noMatchMessage="No office matches the search."
         onRowClick={(office, anchor) =>
           setPopup({ open: true, value: office, anchor })

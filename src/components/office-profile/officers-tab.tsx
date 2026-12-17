@@ -12,11 +12,12 @@ import {
   DraftActions,
   DraftInput,
   EditDialog,
-  openEdit,
-  RecordTable,
   type EditState,
+  openEdit,
   type PopupState,
   type RecordColumns,
+  RecordTable,
+  RowOpener,
 } from "@/components/record-table"
 import type { Officer } from "@/lib/db"
 import { displayText } from "@/lib/employees"
@@ -52,11 +53,20 @@ function columns(defaultId: string): RecordColumns<Officer> {
       cell: ({ row }) => {
         const { record } = row.original
         if (record) {
+          const designation = displayText(record.designation)
           return (
-            <BilingualCell
-              text={record.name}
-              badge={record.id === defaultId && <DefaultBadge />}
-            />
+            <RowOpener>
+              <BilingualCell
+                text={record.name}
+                badge={record.id === defaultId && <DefaultBadge />}
+              />
+              {/* Phones show this column alone: the designation here. */}
+              {designation && (
+                <span className="block truncate text-xs text-muted-foreground md:hidden">
+                  {designation}
+                </span>
+              )}
+            </RowOpener>
           )
         }
         return (
@@ -140,7 +150,12 @@ export function OfficersTab({
         emptyForm={emptyOfficerForm}
         validate={validateOfficer}
         save={(form) => saveOfficer(form)}
-        emptyMessage="No officers yet. Click New officer to add one who signs orders."
+        empty={{
+          icon: <UserPlus />,
+          title: "No issuing officers yet",
+          description: "Click New officer to add an officer who signs orders.",
+        }}
+        phoneColumns={["name"]}
         noMatchMessage="No officer matches the search."
         onRowClick={(officer, anchor) =>
           setPopup({ open: true, value: officer, anchor })

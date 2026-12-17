@@ -5,6 +5,7 @@
  */
 import type {
   ColumnDef,
+  ColumnVisibilityState,
   PaginationState,
   RowPinningState,
   SortingState,
@@ -24,6 +25,7 @@ import {
 } from "react"
 
 import { Badge } from "@/components/reui/badge"
+import { IconTile } from "@/components/reui/icon-tile"
 import { SelectControl, type SelectOption } from "@/components/select-field"
 import { TextField } from "@/components/text-field"
 import {
@@ -59,6 +61,13 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import {
   Popover,
@@ -68,8 +77,11 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { saveErrorText } from "@/lib/app-errors"
 import type { BilingualText, DocumentLanguage } from "@/lib/db"
 import type { FormErrors } from "@/lib/office-profile"
+import { cn } from "@/lib/utils"
 
 /** What a save returns: done, or the problems by field. */
 export type SaveOutcome<F> = { ok: true } | { ok: false; errors: FormErrors<F> }
@@ -89,6 +101,69 @@ export function NotEntered() {
   return <span className="text-muted-foreground">—</span>
 }
 
+/**
+ * The main text of a row, as a button: Tab reaches it and Enter opens the
+ * row, as a click on the row does. Its click is the row's click.
+ */
+export function RowOpener({
+  className,
+  ...props
+}: Omit<ComponentProps<"button">, "type">) {
+  return (
+    <button
+      type="button"
+      data-row-opener=""
+      aria-haspopup="dialog"
+      className={cn(
+        "block w-full min-w-0 rounded-sm text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** What a list shows before anything is in it. */
+export interface EmptyContent {
+  icon: ReactNode
+  title: string
+  description: ReactNode
+}
+
+/** A list with nothing in it yet: icon, title and what to do. */
+export function EmptyList({ icon, title, description }: EmptyContent) {
+  return (
+    <Empty className="py-10">
+      <EmptyHeader>
+        <EmptyMedia>
+          <IconTile variant="frame" aria-hidden="true">
+            {icon}
+          </IconTile>
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+/**
+ * Columns hidden on phones, where the table shows only `phoneColumns`; the
+ * row popup has the rest. Everything shows while a new row is typed in.
+ */
+export function phoneVisibility(
+  columns: { id?: string }[],
+  phoneColumns: string[] | undefined,
+  phone: boolean
+): ColumnVisibilityState {
+  if (!phone || !phoneColumns) return {}
+  return Object.fromEntries(
+    columns
+      .filter((column) => column.id)
+      .map((column) => [column.id, phoneColumns.includes(column.id!)])
+  )
+}
+
 /** English text with the Malayalam under it, small and muted. */
 export function BilingualCell({
   text,
@@ -98,18 +173,22 @@ export function BilingualCell({
   badge?: ReactNode
 }) {
   if (!text.en && !text.ml) return <NotEntered />
+  // Spans, so the cell can sit inside a RowOpener button.
   return (
-    <div className="min-w-0">
-      <div className="flex min-w-0 items-center gap-2">
+    <span className="block min-w-0">
+      <span className="flex min-w-0 items-center gap-2">
         <span className="truncate">{text.en || text.ml}</span>
         {badge}
-      </div>
+      </span>
       {text.en && text.ml && (
-        <div lang="ml" className="truncate text-xs text-muted-foreground">
+        <span
+          lang="ml"
+          className="block truncate text-xs text-muted-foreground"
+        >
           {text.ml}
-        </div>
+        </span>
       )}
-    </div>
+    </span>
   )
 }
 
@@ -142,6 +221,8 @@ interface Draft<F> {
   /** Errors show only after the first save attempt. */
   tried: boolean
   saving: boolean
+  /** Why the browser did not save it, if it did not. */
+  failed?: string
 }
 
 interface DraftApi<F> {
@@ -157,6 +238,15 @@ function useDraft<F>() {
   const api = use(DraftContext)
   if (!api) throw new Error("useDraft must be used inside DraftContext")
   return api as unknown as DraftApi<F>
+}
+
+/** Why the browser did not save or delete, under a form. */
+export function FailedText({ children }: { children: string }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {children}
+    </p>
+  )
 }
 
 function CellError({ children }: { children?: string }) {
@@ -290,6 +380,8 @@ export function DraftActions({ label }: { label: string }) {
 /** A position the popup is placed against, in place of an element. */
 export interface VirtualElement {
   getBoundingClientRect: () => DOMRect
+  /** Where focus goes back to when the popup closes. */
+  focusTarget?: HTMLElement
 }
 
 /**
@@ -299,6 +391,8 @@ export interface VirtualElement {
 function clickAnchor(row: Element, clientX: number): VirtualElement {
   const offsetX = clientX - row.getBoundingClientRect().left
   return {
+    focusTarget:
+      row.querySelector<HTMLElement>("[data-row-opener]") ?? undefined,
     getBoundingClientRect: () => {
       const rect = row.getBoundingClientRect()
       return new DOMRect(rect.left + offsetX, rect.top, 0, rect.height)
@@ -331,8 +425,11 @@ interface RecordTableProps<T extends { id: string }, F> {
   emptyForm?: () => F
   validate?: (form: F) => FormErrors<F>
   save?: (form: F) => Promise<SaveOutcome<F>>
-  emptyMessage: ReactNode
+  /** Shown in place of the table while there are no records. */
+  empty: EmptyContent
   noMatchMessage?: string
+  /** Ids of the columns a phone shows; without it, all of them. */
+  phoneColumns?: string[]
   onRowClick: (record: T, anchor?: VirtualElement) => void
   /** More buttons beside the add button. */
   actions?: ReactNode
@@ -364,8 +461,9 @@ export function RecordTable<T extends { id: string }, F>({
   emptyForm,
   validate,
   save,
-  emptyMessage,
+  empty,
   noMatchMessage = "Nothing matches the search.",
+  phoneColumns,
   onRowClick,
   actions,
   filter,
@@ -381,6 +479,12 @@ export function RecordTable<T extends { id: string }, F>({
   const clicked = useRef<VirtualElement | undefined>(undefined)
   // The record being added in the new row at the top, if any.
   const [draft, setDraft] = useState<Draft<F> | null>(null)
+  const phone = useIsMobile()
+  // Focus goes back to the add button once the new row is saved or
+  // cancelled, ready to add another.
+  const addButton = useRef<HTMLButtonElement>(null)
+  const backToAdd = () =>
+    requestAnimationFrame(() => addButton.current?.focus())
 
   // A changed filter starts again from page 1.
   const match = filter?.match
@@ -428,15 +532,28 @@ export function RecordTable<T extends { id: string }, F>({
       }),
     save: async () => {
       if (draft.saving || !save) return
-      setDraft({ ...draft, saving: true, tried: true })
-      const result = await save(draft.form)
-      setDraft((current) =>
-        result.ok || !current
-          ? null
-          : { ...current, saving: false, errors: result.errors }
-      )
+      setDraft({ ...draft, saving: true, tried: true, failed: undefined })
+      try {
+        const result = await save(draft.form)
+        setDraft((current) =>
+          result.ok || !current
+            ? null
+            : { ...current, saving: false, errors: result.errors }
+        )
+        if (result.ok) backToAdd()
+      } catch (error) {
+        console.error(error)
+        setDraft((current) =>
+          current
+            ? { ...current, saving: false, failed: saveErrorText(error) }
+            : current
+        )
+      }
     },
-    cancel: () => setDraft(null),
+    cancel: () => {
+      setDraft(null)
+      backToAdd()
+    },
   }
 
   const resetPage = () =>
@@ -454,6 +571,7 @@ export function RecordTable<T extends { id: string }, F>({
       {actions}
       {addLabel && emptyForm && (
         <Button
+          ref={addButton}
           onClick={() => setDraft(startDraft(emptyForm()))}
           disabled={adding}
         >
@@ -469,7 +587,16 @@ export function RecordTable<T extends { id: string }, F>({
     columns,
     data,
     getRowId: (row: RecordRow<T>) => row.id,
-    state: { pagination, sorting, rowPinning },
+    state: {
+      pagination,
+      sorting,
+      rowPinning,
+      columnVisibility: phoneVisibility(
+        columns,
+        phoneColumns,
+        phone && !adding
+      ),
+    },
     // Saving replaces the data; without this the grid would jump to page 1.
     autoResetPageIndex: false,
     onPaginationChange: setPagination,
@@ -485,15 +612,22 @@ export function RecordTable<T extends { id: string }, F>({
           if (row.record) onRowClick(row.record, clicked.current)
         }}
         getRowStatus={(row) => (row.id === NEW_ROW ? "new" : undefined)}
-        emptyMessage={records.length === 0 ? emptyMessage : noMatchMessage}
+        emptyMessage={noMatchMessage}
         tableLayout={{ headerBackground: true, rowsPinnable: true }}
       >
         <Frame
           spacing="sm"
           className="w-full"
           onClickCapture={(event) => {
-            const row = (event.target as Element).closest("tbody tr")
-            clicked.current = row ? clickAnchor(row, event.clientX) : undefined
+            const target = event.target as Element
+            const row = target.closest("tbody tr")
+            // A click from the keyboard (Enter on the row's button) has no
+            // pointer position: place the popup at the button.
+            const x =
+              event.detail === 0
+                ? target.getBoundingClientRect().left
+                : event.clientX
+            clicked.current = row ? clickAnchor(row, x) : undefined
           }}
         >
           <FrameHeader className="gap-2.5">
@@ -510,7 +644,7 @@ export function RecordTable<T extends { id: string }, F>({
             )}
             {/* With a title, the buttons sit beside it, so a table with no
                 search or filter needs no toolbar row. */}
-            {(!title || search || filter) && (
+            {(!title || search || filter) && (records.length > 0 || !title) && (
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   {search && (
@@ -561,17 +695,24 @@ export function RecordTable<T extends { id: string }, F>({
                 {!title && buttons}
               </div>
             )}
+            {draft?.failed && <FailedText>{draft.failed}</FailedText>}
           </FrameHeader>
           <FramePanel className="p-0">
-            <DataGridContainer className="rounded-none border-0">
-              <DataGridScrollArea>
-                <DataGridTable />
-              </DataGridScrollArea>
-            </DataGridContainer>
+            {records.length === 0 && !adding ? (
+              <EmptyList {...empty} />
+            ) : (
+              <DataGridContainer className="rounded-none border-0">
+                <DataGridScrollArea>
+                  <DataGridTable />
+                </DataGridScrollArea>
+              </DataGridContainer>
+            )}
           </FramePanel>
-          <FrameFooter>
-            <DataGridPagination />
-          </FrameFooter>
+          {records.length > 0 && (
+            <FrameFooter>
+              <DataGridPagination />
+            </FrameFooter>
+          )}
         </Frame>
       </DataGrid>
     </DraftContext>
@@ -618,8 +759,13 @@ export function DetailsPopover({
     <Popover open={state.open} onOpenChange={onOpenChange}>
       <PopoverContent
         anchor={state.anchor}
+        finalFocus={
+          state.anchor?.focusTarget
+            ? { current: state.anchor.focusTarget }
+            : true
+        }
         align="start"
-        className="w-96 max-w-[calc(100vw-2rem)] gap-3 p-4"
+        className="max-h-(--available-height) w-96 max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-4"
       >
         <PopoverHeader>
           <PopoverTitle className="flex items-center gap-2">
@@ -722,6 +868,8 @@ function EditForm<F>({
   // Problems only saving finds (such as a PEN already saved), shown until
   // the next change.
   const [saveErrors, setSaveErrors] = useState<FormErrors<F>>()
+  // Why the browser did not save it, if it did not.
+  const [failed, setFailed] = useState<string>()
   const errors = saveErrors ?? (tried ? validate(form) : {})
 
   function set<K extends keyof F>(key: K, value: F[K]) {
@@ -734,10 +882,17 @@ function EditForm<F>({
     if (saving) return
     setTried(true)
     setSaving(true)
-    const result = await save(form)
-    setSaving(false)
-    if (result.ok) onSaved()
-    else setSaveErrors(result.errors)
+    setFailed(undefined)
+    try {
+      const result = await save(form)
+      if (result.ok) onSaved()
+      else setSaveErrors(result.errors)
+    } catch (error) {
+      console.error(error)
+      setFailed(saveErrorText(error))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -747,6 +902,7 @@ function EditForm<F>({
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
       {children(form, set, errors)}
+      {failed && <FailedText>{failed}</FailedText>}
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" />}>
           Cancel
@@ -805,23 +961,46 @@ export function DeleteDialog({
   description: ReactNode
   onConfirm: () => Promise<void>
 }) {
+  const [deleting, setDeleting] = useState(false)
+  const [failed, setFailed] = useState<string>()
+
+  async function confirm() {
+    if (deleting) return
+    setDeleting(true)
+    setFailed(undefined)
+    try {
+      await onConfirm()
+      onOpenChange(false)
+    } catch (error) {
+      console.error(error)
+      setFailed(saveErrorText(error, "deleted"))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setFailed(undefined)
+        onOpenChange(next)
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {failed && <FailedText>{failed}</FailedText>}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Keep</DialogClose>
           <Button
             variant="destructive"
-            onClick={async () => {
-              await onConfirm()
-              onOpenChange(false)
-            }}
+            disabled={deleting}
+            onClick={() => void confirm()}
           >
-            <Trash2 />
+            {deleting ? <Spinner /> : <Trash2 />}
             Delete
           </Button>
         </DialogFooter>

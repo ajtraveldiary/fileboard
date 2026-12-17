@@ -1,11 +1,12 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeft, RotateCcw, Save } from "lucide-react"
+import { ArrowLeft, CircleAlert, RotateCcw, Save } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Link, useBlocker, useParams } from "react-router"
 
 import { DocView } from "@/components/doc-view"
 import { ExportMenu } from "@/components/export-menu"
 import { NotFoundPage } from "@/components/pages/not-found-page"
+import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { TextEditor } from "@/components/text-editor/text-editor"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -20,6 +21,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { saveErrorText } from "@/lib/app-errors"
 import type { OfficeProfile, SavedDocument } from "@/lib/db"
 import { countMissing, type DocModel } from "@/lib/doc-blocks"
 import {
@@ -84,6 +86,8 @@ function DocumentTextEditor({
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [askRebuild, setAskRebuild] = useState(false)
+  // Why the browser did not save the text, if it did not.
+  const [saveError, setSaveError] = useState<string>()
   const orderPath = `/documents/${document.type}/${document.id}`
   const gaps = countMissing(text)
 
@@ -103,9 +107,13 @@ function DocumentTextEditor({
   async function save() {
     if (saving) return
     setSaving(true)
+    setSaveError(undefined)
     try {
       await saveEditedText(document.id, text)
       setDirty(false)
+    } catch (error) {
+      console.error(error)
+      setSaveError(saveErrorText(error))
     } finally {
       setSaving(false)
     }
@@ -129,7 +137,13 @@ function DocumentTextEditor({
 
   async function rebuild() {
     setAskRebuild(false)
-    await clearEditedText(document.id)
+    try {
+      await clearEditedText(document.id)
+    } catch (error) {
+      console.error(error)
+      setSaveError(saveErrorText(error))
+      return
+    }
     setText(fromForm)
     setOpened((count) => count + 1)
     setDirty(false)
@@ -185,6 +199,16 @@ function DocumentTextEditor({
             </Button>
           </div>
         </header>
+        {saveError && (
+          <Alert
+            variant="destructive"
+            className="rounded-none border-x-0 border-t-0"
+          >
+            <CircleAlert />
+            <AlertTitle>The text was not saved</AlertTitle>
+            <AlertDescription>{saveError}</AlertDescription>
+          </Alert>
+        )}
         <TextEditor
           key={opened}
           value={text}

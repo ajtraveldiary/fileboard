@@ -139,8 +139,21 @@ Built in small steps, like Phase 1.
 - Not built yet: the additional increment of part-time staff at 8, 15, 22 and
   27 years; Time Bound Higher Grade cases (enter the lower-scale increment date)
 
-### 2.3 Mobile, keyboard, states
-Mobile/tablet layout, keyboard flow, empty/error states.
+### 2.3 Mobile, keyboard, states (done)
+- Phones: tables show their main column alone, with the key details under
+  it (the order's employees show status and new pay); the rest is in the row
+  popup. All columns come back while a new row is typed in
+- Phones: Save order and Download stay at the bottom of the screen; less
+  page padding; popups fit the screen height
+- Tablets: the sidebar starts as icons (it then remembers how it was left)
+- Keyboard: every table row opens with Tab then Enter, and focus returns to
+  the row; Ctrl+S saves the order; focus goes back to "New …" after adding
+- Empty lists show an icon, a title and what to do, without the empty
+  search, filters and pagination
+- Errors: a save or delete the browser refuses (storage full, private
+  window, site data blocked) says so in plain words instead of spinning; a
+  page that fails to download says to check the connection and reload;
+  closing the tab with an unsaved order asks first
 
 ### 2.4 Wording and layout
 Real-world review: you and a few clerks use it on real cases; fix wording,

@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { Layers, User, UserPlus } from "lucide-react"
+import { Layers, User, UserPlus, Users } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { NumberInput } from "@/components/number-input"
@@ -11,12 +11,13 @@ import {
   DraftInput,
   DraftSelect,
   EditDialog,
+  type EditState,
   NotEntered,
   openEdit,
-  RecordTable,
-  type EditState,
   type PopupState,
   type RecordColumns,
+  RecordTable,
+  RowOpener,
 } from "@/components/record-table"
 import { SelectField } from "@/components/select-field"
 import { EmployeeTableSkeleton } from "@/components/skeletons"
@@ -117,7 +118,17 @@ const columns: RecordColumns<Employee> = [
     cell: ({ row }) => {
       const { record: employee } = row.original
       if (employee) {
-        return <div className="truncate">{displayText(employee.name)}</div>
+        const designation = displayText(employee.designation)
+        return (
+          <RowOpener>
+            <span className="block truncate">{displayText(employee.name)}</span>
+            {/* Phones show this column alone: PEN and designation here. */}
+            <span className="block truncate text-xs text-muted-foreground tabular-nums md:hidden">
+              {employee.pen}
+              {designation && ` · ${designation}`}
+            </span>
+          </RowOpener>
+        )
       }
       return (
         <DraftInput
@@ -536,7 +547,13 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
         emptyForm={emptyEmployeeForm}
         validate={validateEmployee}
         save={(form) => saveEmployee(form)}
-        emptyMessage="No employees yet. Click New employee to add the first one."
+        empty={{
+          icon: <Users />,
+          title: "No employees yet",
+          description:
+            "Click New employee to add the first one, or type employees straight into an order.",
+        }}
+        phoneColumns={["name"]}
         noMatchMessage="No employee matches the search or filter."
         onRowClick={(employee, anchor) =>
           setPopup({ open: true, value: employee, anchor })

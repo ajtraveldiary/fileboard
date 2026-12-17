@@ -7,9 +7,10 @@ import { PageHeader } from "@/components/page-header"
 import {
   DeleteDialog,
   NotEntered,
-  RecordTable,
   type PopupState,
   type RecordColumns,
+  RecordTable,
+  RowOpener,
 } from "@/components/record-table"
 import { Badge } from "@/components/reui/badge"
 import { DataGridColumnHeader } from "@/components/reui/data-grid/data-grid-column-header"
@@ -130,9 +131,9 @@ function savedColumns(actions: RowActions): RecordColumns<SavedEntry> {
             <FileType type="document" size="sm" aria-hidden="true" />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium tabular-nums">
+                <RowOpener className="w-auto truncate font-medium tabular-nums">
                   {entry.fileNumber}
-                </span>
+                </RowOpener>
                 {entry.gaps > 0 && (
                   <Badge size="sm" variant="warning-light">
                     {entry.gaps === 1 ? "1 gap" : `${entry.gaps} gaps`}
@@ -143,12 +144,19 @@ function savedColumns(actions: RowActions): RecordColumns<SavedEntry> {
                 {getDocumentType(entry.document.type)?.title ??
                   entry.document.type}
               </div>
+              {/* Phones show this column alone: the date here. */}
+              {entry.orderDate && (
+                <div className="truncate text-xs text-muted-foreground tabular-nums md:hidden">
+                  Dated {formatDate(entry.orderDate)}
+                </div>
+              )}
             </div>
           </div>
         )
       },
       sortFn: "basic",
-      size: 280,
+      // With the menu, fits a phone, where these two show alone.
+      size: 260,
     },
     {
       id: "orderDate",
@@ -317,7 +325,13 @@ function SavedTable({ entries }: { entries: SavedEntry[] }) {
           ),
           clear: () => setFilterQuery(createFilterQuery()),
         }}
-        emptyMessage="No saved documents yet. Documents you save are listed here."
+        empty={{
+          icon: <FolderOpen />,
+          title: "No saved documents yet",
+          description:
+            "Orders you save are kept here, to open, change, duplicate or download again.",
+        }}
+        phoneColumns={["order", "actions"]}
         noMatchMessage="No document matches the search or filter."
         onRowClick={(entry) =>
           navigate(`/documents/${entry.document.type}/${entry.id}`)

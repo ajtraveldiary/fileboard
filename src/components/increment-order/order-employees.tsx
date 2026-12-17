@@ -7,8 +7,11 @@ import { PickEmployeesDialog } from "@/components/increment-order/pick-employees
 import { RowFields } from "@/components/increment-order/row-fields"
 import {
   EditDialog,
+  EmptyList,
   NotEntered,
   openEdit,
+  phoneVisibility,
+  RowOpener,
   type EditState,
 } from "@/components/record-table"
 import { Badge } from "@/components/reui/badge"
@@ -28,6 +31,7 @@ import {
   FrameTitle,
 } from "@/components/reui/frame"
 import { Button } from "@/components/ui/button"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { formatDate } from "@/lib/dates"
 import type { DocumentLanguage, Employee } from "@/lib/db"
 import {
@@ -55,6 +59,27 @@ type Columns = ColumnDef<DataGridFeatures, GridRow>[]
 
 const muted = "text-xs text-muted-foreground"
 
+/** Columns a phone shows; the employee cell carries the status there. */
+const phoneColumns = ["employee", "actions"]
+
+/** "Ready", "Not due" or "2 to fix", with "Changed" when figures were. */
+function StatusBadges({ row }: { row: GridRow }) {
+  const problems = Object.keys(row.errors).length
+  if (problems > 0) {
+    return <Badge variant="warning-light">{problems} to fix</Badge>
+  }
+  return (
+    <>
+      {row.notDue ? (
+        <Badge variant="info-light">Not due</Badge>
+      ) : (
+        <Badge variant="success-light">Ready</Badge>
+      )}
+      {row.figures.overridden && <Badge variant="warning-light">Changed</Badge>}
+    </>
+  )
+}
+
 function columns(
   language: DocumentLanguage,
   showErrors: boolean,
@@ -80,21 +105,33 @@ function columns(
         // In the order's language; the other one, muted, while it is missing.
         const shownName = name[language] || name[other]
         const shownDesignation = designation[language] || designation[other]
+        const { figures } = row.original
         return (
-          <div className="min-w-0">
-            <div
+          <RowOpener>
+            <span
               lang={name[language] ? language : other}
               className={
-                name[language] ? "truncate" : "truncate text-muted-foreground"
+                name[language]
+                  ? "block truncate"
+                  : "block truncate text-muted-foreground"
               }
             >
               {shownName || <NotEntered />}
-            </div>
-            <div className={`truncate ${muted}`}>
+            </span>
+            <span className={`block truncate ${muted}`}>
               <span className="tabular-nums">{pen || "No PEN"}</span>
               {shownDesignation && ` · ${shownDesignation}`}
-            </div>
-          </div>
+            </span>
+            {/* Phones show this column alone: new pay and status here. */}
+            <span className="mt-1 flex flex-wrap items-center gap-1 md:hidden">
+              <StatusBadges row={row.original} />
+              {figures.newPay !== null && (
+                <span className={`${muted} tabular-nums`}>
+                  New pay Rs {formatRupees(figures.newPay)}
+                </span>
+              )}
+            </span>
+          </RowOpener>
         )
       },
       size: 280,
@@ -162,7 +199,7 @@ function columns(
       id: "status",
       header: "Status",
       cell: ({ row }) => {
-        const { errors, figures, notDue } = row.original
+        const { errors, notDue } = row.original
         const problems = Object.values(errors)
         const due = notDue && (
           <p className={muted}>Not due until {formatDate(notDue)}</p>
@@ -171,14 +208,7 @@ function columns(
           return (
             <div className="grid gap-1">
               <div className="flex flex-wrap gap-1">
-                {notDue ? (
-                  <Badge variant="info-light">Not due</Badge>
-                ) : (
-                  <Badge variant="success-light">Ready</Badge>
-                )}
-                {figures.overridden && (
-                  <Badge variant="warning-light">Changed</Badge>
-                )}
+                <StatusBadges row={row.original} />
               </div>
               {due}
             </div>
@@ -187,7 +217,7 @@ function columns(
         return (
           <div className="grid gap-1">
             <div>
-              <Badge variant="warning-light">{problems.length} to fix</Badge>
+              <StatusBadges row={row.original} />
             </div>
             {showErrors && (
               <p className="text-xs leading-snug text-destructive">
@@ -271,13 +301,17 @@ export function OrderEmployees({
     [language, showErrors, onChange, rows]
   )
 
+  const phone = useIsMobile()
   const table = useTable({
     features: dataGridFeatures,
     columns: tableColumns,
     data,
     getRowId: (row: GridRow) => row.row.key,
-    // An order shows all its employees on one page.
-    state: { pagination: { pageIndex: 0, pageSize: 1000 } },
+    state: {
+      // An order shows all its employees on one page.
+      pagination: { pageIndex: 0, pageSize: 1000 },
+      columnVisibility: phoneVisibility(tableColumns, phoneColumns, phone),
+    },
   })
 
   const inOrder = useMemo(
@@ -316,7 +350,6 @@ export function OrderEmployees({
         table={table}
         recordCount={data.length}
         onRowClick={(row) => setEditing(openEdit(row.row))}
-        emptyMessage="No employees yet. Pick them from the employee list, or type one in."
         tableLayout={{ headerBackground: true }}
       >
         <Frame spacing="sm" className="w-full">
@@ -351,11 +384,19 @@ export function OrderEmployees({
             )}
           </FrameHeader>
           <FramePanel className="p-0">
-            <DataGridContainer className="rounded-none border-0">
-              <DataGridScrollArea>
-                <DataGridTable />
-              </DataGridScrollArea>
-            </DataGridContainer>
+            {rows.length === 0 ? (
+              <EmptyList
+                icon={<Users />}
+                title="No employees in this order yet"
+                description="Pick them from the employee list, or type one in. Each one gets a row in the order."
+              />
+            ) : (
+              <DataGridContainer className="rounded-none border-0">
+                <DataGridScrollArea>
+                  <DataGridTable />
+                </DataGridScrollArea>
+              </DataGridContainer>
+            )}
           </FramePanel>
         </Frame>
       </DataGrid>

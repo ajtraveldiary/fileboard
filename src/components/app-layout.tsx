@@ -1,4 +1,4 @@
-import { Fragment, Suspense } from "react"
+import { Fragment, Suspense, useState } from "react"
 import { Link, Outlet, useMatches } from "react-router"
 import type { Params, UIMatch } from "react-router"
 
@@ -65,10 +65,22 @@ function AppBreadcrumb() {
   )
 }
 
+/**
+ * The sidebar as it was last left (the sidebar keeps that in a cookie), or
+ * at first open only where the screen has room for it beside the page:
+ * tablets start with the icons alone.
+ */
+function sidebarStartsOpen() {
+  const saved = document.cookie.match(/(?:^|; )sidebar_state=(true|false)/)
+  if (saved) return saved[1] === "true"
+  return window.matchMedia("(min-width: 1024px)").matches
+}
+
 export function AppLayout() {
+  const [startsOpen] = useState(sidebarStartsOpen)
   return (
     <TooltipProvider>
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={startsOpen}>
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 print:hidden">
@@ -79,7 +91,7 @@ export function AppLayout() {
               <ThemeMenu />
             </div>
           </header>
-          <div className="flex-1 p-6 print:p-0">
+          <div className="flex-1 p-4 sm:p-6 print:p-0">
             <Suspense fallback={<PageSkeleton />}>
               <Outlet />
             </Suspense>
