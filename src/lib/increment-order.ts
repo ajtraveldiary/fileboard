@@ -1,0 +1,580 @@
+/**
+ * Annual increment proceedings: what the order form collects, the figures
+ * worked out for each employee, the checks before saving, and saving the
+ * order with the employee details it collected written back to the list.
+ */
+
+import { addYears, isIsoDate, lastOfMonth, todayIso } from "@/lib/dates"
+import {
+  db,
+  type BilingualText,
+  type DocumentLanguage,
+  type Employee,
+  type Gender,
+  type OfficeProfile,
+  type SavedDocument,
+} from "@/lib/db"
+import { normalizePen, payProblem, nextIncrement } from "@/lib/employees"
+import {
+  calculateIncrement,
+  isValidPay,
+  type IncrementBar,
+  type IncrementError,
+  type IncrementErrorCode,
+  type IncrementResult,
+} from "@/lib/increment"
+import { findOffice, formatFileNumber } from "@/lib/office-profile"
+import { currentPayRevision, getScale } from "@/lib/pay-scales"
+
+export const incrementOrderType = "annual-increment"
+
+/** One employee of the order. Numbers stay text until saved. */
+export interface IncrementRowForm {
+  /** Id of the row within the order. */
+  key: string
+  /** The saved employee this row came from, or "" when typed in. */
+  employeeId: string
+  pen: string
+  name: BilingualText
+  designation: BilingualText
+  gender: Gender | ""
+  scaleCode: string
+  presentPay: string
+  /** Date the last increment was drawn from, or of joining or promotion. */
+  lastIncrementDate: string
+  nonQualifyingDays: string
+  bar: IncrementBar
+  /** The clerk has decided the increment is allowed in spite of `bar`. */
+  barCleared: boolean
+  /** The clerk's own figures in place of the worked-out ones; "" uses those. */
+  newPayOverride: string
+  effectiveFromOverride: string
+  nextDueOverride: string
+}
+
+export type RowField = keyof Omit<IncrementRowForm, "key" | "employeeId">
+
+export type RowErrors = Partial<Record<RowField, string>>
+
+export interface IncrementOrderForm {
+  language: DocumentLanguage
+  officeId: string
+  officerId: string
+  /** Fills `{no}` of the office's file number pattern. */
+  fileNo: string
+  /** Fills `{year}`. */
+  fileYear: string
+  orderDate: string
+  subject: string
+  /** The "Read" list, in the order's language. */
+  references: string[]
+  /** The "Copy to" list, in the order's language. */
+  copyTo: string[]
+  rows: IncrementRowForm[]
+}
+
+export type OrderField = keyof Omit<IncrementOrderForm, "language">
+
+export interface OrderErrors {
+  order: Partial<Record<OrderField, string>>
+  /** By row key; rows with no problems are left out. */
+  rows: Record<string, RowErrors>
+}
+
+// ---------------------------------------------------------------------------
+// Defaults.
+
+export const defaultSubject: Record<DocumentLanguage, string> = {
+  en: "Establishment – Sanction of annual increment – Orders issued",
+  ml: "സ്ഥാപനം – വാർഷിക ഇൻക്രിമെന്റ് അനുവദിക്കുന്നത് – ഉത്തരവ് പുറപ്പെടുവിക്കുന്നു",
+}
+
+/** The pay revision order, cited first in the "Read" list. */
+const payRevisionOrder: Record<DocumentLanguage, string> = {
+  en: currentPayRevision.order,
+  ml: "സ.ഉ.(പി) നം.27/2021/ധന. തീയതി 10.02.2021",
+}
+
+export function defaultReferences(language: DocumentLanguage) {
+  return [payRevisionOrder[language]]
+}
+
+/** The office profile's "Copy to" lines in `language`. */
+export function profileCopyTo(
+  profile: OfficeProfile | null,
+  language: DocumentLanguage
+) {
+  return (profile?.copyTo ?? [])
+    .map((entry) => entry[language].trim())
+    .filter(Boolean)
+}
+
+export function newIncrementOrder(
+  profile: OfficeProfile | null,
+  language: DocumentLanguage = "en",
+  today = todayIso()
+): IncrementOrderForm {
+  return {
+    language,
+    officeId: profile?.defaultOfficeId ?? "",
+    officerId: profile?.defaultOfficerId ?? "",
+    fileNo: "",
+    fileYear: today.slice(0, 4),
+    orderDate: today,
+    subject: defaultSubject[language],
+    references: defaultReferences(language),
+    copyTo: profileCopyTo(profile, language),
+    rows: [],
+  }
+}
+
+const sameLines = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((line, index) => line === b[index])
+
+/**
+ * Switches the order's language. The subject, "Read" and "Copy to" lists
+ * follow along while they are still the defaults; text the clerk changed
+ * is kept.
+ */
+export function switchLanguage(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null,
+  language: DocumentLanguage
+): IncrementOrderForm {
+  const from = form.language
+  if (from === language) return form
+  return {
+    ...form,
+    language,
+    subject:
+      form.subject === defaultSubject[from]
+        ? defaultSubject[language]
+        : form.subject,
+    references: sameLines(form.references, defaultReferences(from))
+      ? defaultReferences(language)
+      : form.references,
+    copyTo: sameLines(form.copyTo, profileCopyTo(profile, from))
+      ? profileCopyTo(profile, language)
+      : form.copyTo,
+  }
+}
+
+/** A saved order's form, with anything missing filled from the defaults. */
+export function toIncrementOrderForm(data: unknown): IncrementOrderForm {
+  const saved = (data ?? {}) as Partial<IncrementOrderForm>
+  return {
+    ...newIncrementOrder(null, saved.language ?? "en"),
+    ...saved,
+    rows: (saved.rows ?? []).map((row) => ({ ...emptyRow(), ...row })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rows.
+
+export function emptyRow(): IncrementRowForm {
+  return {
+    key: crypto.randomUUID(),
+    employeeId: "",
+    pen: "",
+    name: { en: "", ml: "" },
+    designation: { en: "", ml: "" },
+    gender: "",
+    scaleCode: "",
+    presentPay: "",
+    lastIncrementDate: "",
+    nonQualifyingDays: "",
+    bar: "none",
+    barCleared: false,
+    newPayOverride: "",
+    effectiveFromOverride: "",
+    nextDueOverride: "",
+  }
+}
+
+export function rowFromEmployee(employee: Employee): IncrementRowForm {
+  return {
+    ...emptyRow(),
+    employeeId: employee.id,
+    pen: employee.pen,
+    name: employee.name,
+    designation: employee.designation,
+    gender: employee.gender,
+    scaleCode: employee.scaleCode,
+    presentPay: employee.presentPay ? String(employee.presentPay) : "",
+    lastIncrementDate: employee.lastIncrementDate,
+  }
+}
+
+/** The increment a row sanctions, after the clerk's overrides. */
+export interface RowFigures {
+  /** The engine's answer, or null while scale, pay or date is missing. */
+  calculation: IncrementResult | IncrementError | null
+  newPay: number | null
+  /** Date the increment is drawn from; "" when not known. */
+  effectiveFrom: string
+  /** Date the next increment falls due; "" when there is none. */
+  nextDueFrom: string
+  /** True when the clerk changed any worked-out figure. */
+  overridden: boolean
+}
+
+const wholeNumber = (text: string) => {
+  const value = Number(text.trim())
+  return text.trim() !== "" && Number.isInteger(value) ? value : null
+}
+
+function rowCalculation(row: IncrementRowForm) {
+  const presentPay = wholeNumber(row.presentPay)
+  if (!row.scaleCode || presentPay === null || !row.lastIncrementDate) {
+    return null
+  }
+  return calculateIncrement({
+    scaleCode: row.scaleCode,
+    presentPay,
+    lastIncrementDate: row.lastIncrementDate,
+    nonQualifyingDays: wholeNumber(row.nonQualifyingDays || "0") ?? -1,
+    bar: row.bar,
+  })
+}
+
+/** Whole years between two ISO dates that fall on the same day of the year. */
+function yearsBetween(from: string, to: string) {
+  return Number(to.slice(0, 4)) - Number(from.slice(0, 4))
+}
+
+export function rowFigures(row: IncrementRowForm): RowFigures {
+  const calculation = rowCalculation(row)
+  const worked = calculation?.ok ? calculation : null
+
+  const newPay = wholeNumber(row.newPayOverride) ?? worked?.newPay ?? null
+  const effectiveFrom = row.effectiveFromOverride || worked?.effectiveFrom || ""
+
+  // A changed increment date moves the next one with it, by the same gap
+  // the engine worked out (one year, or two before a fifth stagnation).
+  let nextDueFrom = row.nextDueOverride
+  if (!nextDueFrom && worked?.nextDueFrom) {
+    nextDueFrom =
+      row.effectiveFromOverride && isIsoDate(row.effectiveFromOverride)
+        ? addYears(
+            row.effectiveFromOverride,
+            yearsBetween(worked.effectiveFrom, worked.nextDueFrom)
+          )
+        : worked.nextDueFrom
+  }
+
+  return {
+    calculation,
+    newPay,
+    effectiveFrom,
+    nextDueFrom,
+    overridden: Boolean(
+      row.newPayOverride || row.effectiveFromOverride || row.nextDueOverride
+    ),
+  }
+}
+
+/** Which field an engine error belongs to. */
+const calculationField: Record<IncrementErrorCode, RowField> = {
+  "unknown-scale": "scaleCode",
+  "bad-pay": "presentPay",
+  "below-scale": "presentPay",
+  "not-a-stage": "presentPay",
+  "no-more-increments": "presentPay",
+  "bad-date": "lastIncrementDate",
+  "bad-days": "nonQualifyingDays",
+}
+
+const penPattern = /^\d{6,7}$/
+
+const languageName: Record<DocumentLanguage, string> = {
+  en: "English",
+  ml: "Malayalam",
+}
+
+/**
+ * Problems with one row of an order in `language`, by field. `others` are
+ * the order's other rows, to catch an employee added twice.
+ */
+export function validateRow(
+  row: IncrementRowForm,
+  language: DocumentLanguage,
+  others: IncrementRowForm[] = []
+): RowErrors {
+  const errors: RowErrors = {}
+  const inLanguage = languageName[language]
+
+  const pen = normalizePen(row.pen)
+  if (!pen) errors.pen = "Enter the PEN."
+  else if (!penPattern.test(pen)) errors.pen = "A PEN is 6 or 7 digits."
+  else if (
+    others.some(
+      (other) => other.key !== row.key && normalizePen(other.pen) === pen
+    )
+  ) {
+    errors.pen = "This PEN is already in the order."
+  }
+
+  if (!row.name[language].trim()) {
+    errors.name = `Enter the name in ${inLanguage}.`
+  }
+  if (!row.designation[language].trim()) {
+    errors.designation = `Enter the designation in ${inLanguage}.`
+  }
+  if (!row.gender) errors.gender = "Pick male or female (Sri or Smt)."
+
+  if (!getScale(row.scaleCode)) errors.scaleCode = "Pick the scale of pay."
+  const pay = payProblem(row.scaleCode, row.presentPay)
+  if (pay) errors.presentPay = pay
+  if (!row.lastIncrementDate) {
+    errors.lastIncrementDate = "Enter the date of the last increment."
+  } else if (!isIsoDate(row.lastIncrementDate)) {
+    errors.lastIncrementDate = "Not a valid date."
+  }
+  const days = wholeNumber(row.nonQualifyingDays || "0")
+  if (days === null || days < 0) {
+    errors.nonQualifyingDays = "Enter zero or a whole number of days."
+  }
+
+  const calculation = rowCalculation(row)
+  if (calculation && !calculation.ok) {
+    errors[calculationField[calculation.code]] ??= calculation.message
+  }
+
+  if (row.bar !== "none" && !row.barCleared) {
+    errors.bar =
+      "Decide first: tick “Increment allowed” to sanction it, or remove the employee from this order."
+  }
+
+  if (row.newPayOverride.trim()) {
+    const newPay = wholeNumber(row.newPayOverride)
+    const present = wholeNumber(row.presentPay) ?? 0
+    if (newPay === null || newPay <= present) {
+      errors.newPayOverride = "The new pay must be more than the present pay."
+    } else if (getScale(row.scaleCode) && !isValidPay(row.scaleCode, newPay)) {
+      errors.newPayOverride = `Not a stage of ${row.scaleCode}.`
+    }
+  }
+  if (row.effectiveFromOverride && !isIsoDate(row.effectiveFromOverride)) {
+    errors.effectiveFromOverride = "Not a valid date."
+  }
+  if (row.nextDueOverride) {
+    const { effectiveFrom } = rowFigures(row)
+    if (!isIsoDate(row.nextDueOverride)) {
+      errors.nextDueOverride = "Not a valid date."
+    } else if (effectiveFrom && row.nextDueOverride <= effectiveFrom) {
+      errors.nextDueOverride =
+        "The next increment must come after this increment."
+    }
+  }
+
+  return errors
+}
+
+// ---------------------------------------------------------------------------
+// The whole order.
+
+/** Problems the office profile causes for an order, by field. */
+function profileErrors(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+): OrderErrors["order"] {
+  const errors: OrderErrors["order"] = {}
+  const inLanguage = languageName[form.language]
+  const fix = "Add it in Office profile."
+
+  const office = profile?.offices.find((item) => item.id === form.officeId)
+  if (!office) errors.officeId = "Pick the office the order is issued from."
+  else if (!office.name[form.language] || !office.place[form.language]) {
+    errors.officeId = `The office needs its name and place in ${inLanguage}. ${fix}`
+  } else if (!office.fileNumberPattern) {
+    errors.officeId = `The office has no file number pattern. ${fix}`
+  }
+
+  const officer = profile?.officers.find((item) => item.id === form.officerId)
+  if (!officer) errors.officerId = "Pick the officer who signs the order."
+  else if (
+    !officer.name[form.language] ||
+    !officer.designation[form.language]
+  ) {
+    errors.officerId = `The officer needs a name and designation in ${inLanguage}. ${fix}`
+  }
+  return errors
+}
+
+export function validateOrder(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+): OrderErrors {
+  const order = profileErrors(form, profile)
+
+  if (!form.fileNo.trim()) order.fileNo = "Enter the file number."
+  if (!/^\d{4}$/.test(form.fileYear.trim())) {
+    order.fileYear = "Enter the year, e.g. 2026."
+  }
+  if (!isIsoDate(form.orderDate)) order.orderDate = "Enter the date of order."
+  if (!form.subject.trim()) order.subject = "Enter the subject."
+  if (!form.copyTo.some((line) => line.trim())) {
+    order.copyTo = "Add at least one line."
+  }
+  if (form.rows.length === 0) order.rows = "Add at least one employee."
+
+  const rows: OrderErrors["rows"] = {}
+  for (const row of form.rows) {
+    const errors = validateRow(row, form.language, form.rows)
+    if (Object.keys(errors).length > 0) rows[row.key] = errors
+  }
+  return { order, rows }
+}
+
+/** How many problems in all, order fields and rows together. */
+export function countErrors(errors: OrderErrors) {
+  return (
+    Object.keys(errors.order).length +
+    Object.values(errors.rows).reduce(
+      (sum, row) => sum + Object.keys(row).length,
+      0
+    )
+  )
+}
+
+/** The order's file number, e.g. "A1-1234/2026/DMO"; "" without an office. */
+export function orderFileNumber(
+  form: IncrementOrderForm,
+  profile: OfficeProfile | null
+) {
+  const office = profile && findOffice(profile, form.officeId)
+  if (!office?.fileNumberPattern) return ""
+  return formatFileNumber(office.fileNumberPattern, {
+    no: form.fileNo.trim() || "…",
+    year: Number(form.fileYear) || new Date().getFullYear(),
+  })
+}
+
+/** "Due by" for the picker: next increment drawn by the end of `date`'s month. */
+export function isDueBy(employee: Employee, date: string) {
+  const next = nextIncrement(employee)
+  return Boolean(next?.ok && next.effectiveFrom <= lastOfMonth(date))
+}
+
+// ---------------------------------------------------------------------------
+// Saving.
+
+const cleanLines = (lines: string[]) =>
+  lines.map((line) => line.trim()).filter(Boolean)
+
+function cleanRow(row: IncrementRowForm): IncrementRowForm {
+  const trim = (text: BilingualText) => ({
+    en: text.en.trim(),
+    ml: text.ml.trim(),
+  })
+  return {
+    ...row,
+    pen: normalizePen(row.pen),
+    name: trim(row.name),
+    designation: trim(row.designation),
+    presentPay: row.presentPay.trim(),
+    nonQualifyingDays: row.nonQualifyingDays.trim(),
+    newPayOverride: row.newPayOverride.trim(),
+  }
+}
+
+/**
+ * The employee with what the order collected written back, or null when
+ * nothing changes. Names, designations and gender are filled only where the
+ * employee has none. Scale, pay and increment date move to the sanctioned
+ * ones, unless the employee already has a later increment saved.
+ */
+export function employeeUpdate(
+  employee: Employee,
+  row: IncrementRowForm,
+  now = Date.now()
+): Employee | null {
+  const fill = (saved: BilingualText, entered: BilingualText) => ({
+    en: saved.en || entered.en,
+    ml: saved.ml || entered.ml,
+  })
+  const next: Employee = {
+    ...employee,
+    name: fill(employee.name, row.name),
+    designation: fill(employee.designation, row.designation),
+    gender: employee.gender || row.gender,
+  }
+
+  const figures = rowFigures(row)
+  if (
+    figures.newPay !== null &&
+    figures.effectiveFrom &&
+    (!employee.lastIncrementDate ||
+      employee.lastIncrementDate <= figures.effectiveFrom)
+  ) {
+    next.scaleCode = row.scaleCode
+    next.presentPay = figures.newPay
+    next.lastIncrementDate = figures.effectiveFrom
+  }
+
+  const changed = JSON.stringify(next) !== JSON.stringify(employee)
+  return changed ? { ...next, updatedAt: now } : null
+}
+
+export type SaveOrderResult =
+  | { ok: true; document: SavedDocument; updatedEmployees: number }
+  | { ok: false; errors: OrderErrors }
+
+/**
+ * Saves a new order, or updates order `id`, and writes the employee details
+ * it collected back to the employee list. A typed-in row whose PEN is saved
+ * is linked to that employee. Refuses an order with problems.
+ */
+export async function saveIncrementOrder(
+  input: IncrementOrderForm,
+  id?: string
+): Promise<SaveOrderResult> {
+  return db.transaction(
+    "rw",
+    [db.officeProfile, db.employees, db.documents],
+    async () => {
+      const profile = (await db.officeProfile.get("default")) ?? null
+      const errors = validateOrder(input, profile)
+      if (countErrors(errors) > 0) return { ok: false, errors }
+
+      const now = Date.now()
+      const rows: IncrementRowForm[] = []
+      let updatedEmployees = 0
+      for (const row of input.rows.map(cleanRow)) {
+        const employee = row.employeeId
+          ? await db.employees.get(row.employeeId)
+          : await db.employees.where("pen").equals(row.pen).first()
+        rows.push(employee ? { ...row, employeeId: employee.id } : row)
+        const update = employee && employeeUpdate(employee, row, now)
+        if (update) {
+          await db.employees.put(update)
+          updatedEmployees++
+        }
+      }
+
+      const form: IncrementOrderForm = {
+        ...input,
+        fileNo: input.fileNo.trim(),
+        fileYear: input.fileYear.trim(),
+        subject: input.subject.trim(),
+        references: cleanLines(input.references),
+        copyTo: cleanLines(input.copyTo),
+        rows,
+      }
+      const existing = id ? await db.documents.get(id) : undefined
+      const count = rows.length
+      const document: SavedDocument = {
+        id: existing?.id ?? crypto.randomUUID(),
+        type: incrementOrderType,
+        title: `Annual increment ${orderFileNumber(form, profile)} · ${count} employee${count === 1 ? "" : "s"}`,
+        language: form.language,
+        data: form,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      }
+      await db.documents.put(document)
+      return { ok: true, document, updatedEmployees }
+    }
+  )
+}

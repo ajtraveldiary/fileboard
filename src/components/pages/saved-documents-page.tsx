@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { Archive } from "lucide-react"
+import { Link } from "react-router"
 
 import { PageHeader } from "@/components/page-header"
 import { DocumentListSkeleton } from "@/components/skeletons"
@@ -32,7 +33,7 @@ export function SavedDocumentsPage() {
     <div className="mx-auto max-w-5xl">
       <PageHeader
         title="Saved documents"
-        description="Documents you make are kept in this browser on this device."
+        description="Documents you make are kept in this browser on this device. Click one to open it."
       />
 
       {documents === undefined ? (
@@ -59,13 +60,18 @@ export function SavedDocumentsPage() {
             </FrameDescription>
           </FrameHeader>
           {documents.map((document) => (
-            <FramePanel key={document.id} className="space-y-1">
-              <FrameTitle>{document.title}</FrameTitle>
-              <FrameDescription>
-                {getDocumentType(document.type)?.title ?? document.type} ·{" "}
-                {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
-                {dateFormat.format(document.updatedAt)}
-              </FrameDescription>
+            <FramePanel key={document.id} className="p-0">
+              <Link
+                to={`/documents/${document.type}/${document.id}`}
+                className="block space-y-1 rounded-[inherit] p-4 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <FrameTitle>{document.title}</FrameTitle>
+                <FrameDescription>
+                  {getDocumentType(document.type)?.title ?? document.type} ·{" "}
+                  {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
+                  {dateFormat.format(document.updatedAt)}
+                </FrameDescription>
+              </Link>
             </FramePanel>
           ))}
         </Frame>

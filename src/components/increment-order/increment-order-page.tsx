@@ -1,0 +1,269 @@
+import { useLiveQuery } from "dexie-react-hooks"
+import { CircleAlert, CircleCheck, Save } from "lucide-react"
+import { useCallback, useRef, useState } from "react"
+import { useBlocker, useLocation, useNavigate, useParams } from "react-router"
+
+import { OrderDetails } from "@/components/increment-order/order-details"
+import { OrderEmployees } from "@/components/increment-order/order-employees"
+import { NotFoundPage } from "@/components/pages/not-found-page"
+import { PageHeader } from "@/components/page-header"
+import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
+import { Badge } from "@/components/reui/badge"
+import { OfficeProfileSkeleton } from "@/components/skeletons"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
+import type { DocumentLanguage, Employee, OfficeProfile } from "@/lib/db"
+import { listEmployees } from "@/lib/employees"
+import {
+  countErrors,
+  incrementOrderType,
+  newIncrementOrder,
+  saveIncrementOrder,
+  switchLanguage,
+  toIncrementOrderForm,
+  validateOrder,
+  type IncrementOrderForm,
+} from "@/lib/increment-order"
+import { getOfficeProfile } from "@/lib/office-profile"
+import { getDocument } from "@/lib/storage"
+
+/** Router state a new order carries after its first save. */
+interface SavedState {
+  notice?: string
+}
+
+function savedNotice(updatedEmployees: number) {
+  if (updatedEmployees === 0) return "Order saved."
+  const who =
+    updatedEmployees === 1 ? "1 employee" : `${updatedEmployees} employees`
+  return `Order saved. Details of ${who} updated in the employee list.`
+}
+
+function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
+  return (
+    <Dialog
+      open={blocker.state === "blocked"}
+      onOpenChange={(open) => !open && blocker.reset?.()}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Leave without saving?</DialogTitle>
+          <DialogDescription>
+            The changes to this order will be lost.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => blocker.reset?.()}>
+            Stay
+          </Button>
+          <Button variant="destructive" onClick={() => blocker.proceed?.()}>
+            Leave
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function OrderEditor({
+  initial,
+  documentId,
+  profile,
+  employees,
+}: {
+  initial: IncrementOrderForm
+  documentId?: string
+  profile: OfficeProfile | null
+  employees: Employee[]
+}) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [form, setForm] = useState(initial)
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(initial))
+  // Problems show only after the first save attempt.
+  const [tried, setTried] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState(
+    () => (location.state as SavedState | null)?.notice
+  )
+  // Set while moving to the saved order's address, so that is not blocked.
+  const leaving = useRef(false)
+
+  const errors = validateOrder(form, profile)
+  const problems = countErrors(errors)
+  const dirty = JSON.stringify(form) !== savedJson
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      currentLocation.pathname !== nextLocation.pathname
+  )
+
+  const set = useCallback(
+    <K extends keyof IncrementOrderForm>(
+      key: K,
+      value: IncrementOrderForm[K]
+    ) => {
+      setForm((current) => ({ ...current, [key]: value }))
+      setNotice(undefined)
+    },
+    []
+  )
+  const setRows = useCallback(
+    (rows: IncrementOrderForm["rows"]) => set("rows", rows),
+    [set]
+  )
+
+  function changeLanguage(language: DocumentLanguage) {
+    setForm((current) => switchLanguage(current, profile, language))
+    setNotice(undefined)
+  }
+
+  async function save() {
+    if (saving) return
+    setTried(true)
+    if (problems > 0) return
+    setSaving(true)
+    const result = await saveIncrementOrder(form, documentId)
+    setSaving(false)
+    if (!result.ok) return
+
+    const message = savedNotice(result.updatedEmployees)
+    if (!documentId) {
+      leaving.current = true
+      navigate(`/documents/${incrementOrderType}/${result.document.id}`, {
+        replace: true,
+        state: { notice: message } satisfies SavedState,
+      })
+      return
+    }
+    const saved = result.document.data as IncrementOrderForm
+    setForm(saved)
+    setSavedJson(JSON.stringify(saved))
+    setNotice(message)
+  }
+
+  const shownErrors = tried ? errors : { order: {}, rows: {} }
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        title={
+          documentId ? "Annual increment order" : "New annual increment order"
+        }
+        description="Sanction of annual increment for one or many employees. New pay and dates are worked out under the 11th Pay Revision; you can change them."
+        actions={
+          <div className="flex items-center gap-3">
+            {dirty && <Badge variant="warning-light">Unsaved changes</Badge>}
+            <Button onClick={save} disabled={saving}>
+              {saving ? <Spinner /> : <Save />}
+              Save order
+            </Button>
+          </div>
+        }
+      />
+
+      {/* grid-cols-1 keeps the wide employee table from widening the page:
+          it scrolls inside its frame. */}
+      <div className="grid grid-cols-1 gap-6">
+        {tried && problems > 0 && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertTitle>
+              {problems === 1
+                ? "1 thing to fix before saving"
+                : `${problems} things to fix before saving`}
+            </AlertTitle>
+            <AlertDescription>
+              They are marked in the order details and in the Status column.
+              Click an employee to fill in what is missing.
+            </AlertDescription>
+          </Alert>
+        )}
+        {notice && (
+          <Alert variant="success">
+            <CircleCheck />
+            <AlertTitle>{notice}</AlertTitle>
+            <AlertDescription>
+              The A4 preview, PDF and Word download come in the next update.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <OrderDetails
+          form={form}
+          set={set}
+          onLanguageChange={changeLanguage}
+          profile={profile}
+          errors={shownErrors.order}
+        />
+        <OrderEmployees
+          rows={form.rows}
+          onChange={setRows}
+          language={form.language}
+          employees={employees}
+          orderDate={form.orderDate}
+          showErrors={tried}
+          error={shownErrors.order.rows}
+        />
+      </div>
+
+      <LeaveDialog blocker={blocker} />
+    </div>
+  )
+}
+
+/**
+ * The annual increment order form: a new order at
+ * /documents/annual-increment, a saved one at /documents/annual-increment/:id.
+ */
+export function IncrementOrderPage() {
+  const { documentId } = useParams()
+  const profile = useLiveQuery(getOfficeProfile)
+  const employees = useLiveQuery(listEmployees)
+  // Tagged with the id it was read for: after the address changes, the last
+  // result is still returned until the new one is read.
+  const loaded = useLiveQuery(
+    async () => ({
+      documentId,
+      document: documentId ? await getDocument(documentId) : undefined,
+    }),
+    [documentId]
+  )
+
+  if (
+    profile === undefined ||
+    employees === undefined ||
+    loaded === undefined ||
+    loaded.documentId !== documentId
+  ) {
+    return (
+      <div className="mx-auto max-w-7xl">
+        <OfficeProfileSkeleton />
+      </div>
+    )
+  }
+  const saved = loaded.document
+  if (documentId && saved?.type !== incrementOrderType) return <NotFoundPage />
+
+  return (
+    <OrderEditor
+      key={documentId ?? "new"}
+      initial={
+        saved ? toIncrementOrderForm(saved.data) : newIncrementOrder(profile)
+      }
+      documentId={documentId}
+      profile={profile}
+      employees={employees}
+    />
+  )
+}

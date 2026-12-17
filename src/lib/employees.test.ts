@@ -113,12 +113,20 @@ describe("validateEmployee", () => {
     expect(errors.presentPay).toBeUndefined()
   })
 
-  it("refuses a last increment in the future", () => {
+  it("accepts a last increment sanctioned for a coming month", () => {
     const errors = validateEmployee(
-      form({ lastIncrementDate: "2026-12-18" }),
+      form({ lastIncrementDate: "2027-01-01" }),
       "2026-12-17"
     )
-    expect(errors.lastIncrementDate).toMatch(/future/)
+    expect(errors.lastIncrementDate).toBeUndefined()
+  })
+
+  it("refuses a last increment more than a year ahead", () => {
+    const errors = validateEmployee(
+      form({ lastIncrementDate: "2027-12-18" }),
+      "2026-12-17"
+    )
+    expect(errors.lastIncrementDate).toMatch(/more than a year ahead/)
   })
 })
 

@@ -1,0 +1,380 @@
+import type { ColumnDef } from "@tanstack/react-table"
+import { useTable } from "@tanstack/react-table"
+import { Trash2, UserPen, Users } from "lucide-react"
+import { useMemo, useState } from "react"
+
+import { PickEmployeesDialog } from "@/components/increment-order/pick-employees-dialog"
+import { RowFields } from "@/components/increment-order/row-fields"
+import {
+  EditDialog,
+  NotEntered,
+  openEdit,
+  type EditState,
+} from "@/components/record-table"
+import { Badge } from "@/components/reui/badge"
+import {
+  DataGrid,
+  DataGridContainer,
+  dataGridFeatures,
+  type DataGridFeatures,
+} from "@/components/reui/data-grid/data-grid"
+import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area"
+import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
+import {
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
+import { Button } from "@/components/ui/button"
+import { formatDate } from "@/lib/dates"
+import type { DocumentLanguage, Employee } from "@/lib/db"
+import {
+  emptyRow,
+  rowFigures,
+  rowFromEmployee,
+  validateRow,
+  type IncrementRowForm,
+  type RowErrors,
+  type RowFigures,
+} from "@/lib/increment-order"
+import { formatRupees } from "@/lib/pay-scales"
+
+interface GridRow {
+  index: number
+  row: IncrementRowForm
+  figures: RowFigures
+  errors: RowErrors
+}
+
+type Columns = ColumnDef<DataGridFeatures, GridRow>[]
+
+const muted = "text-xs text-muted-foreground"
+
+function columns(
+  language: DocumentLanguage,
+  showErrors: boolean,
+  onRemove: (key: string) => void
+): Columns {
+  const other: DocumentLanguage = language === "en" ? "ml" : "en"
+  return [
+    {
+      id: "index",
+      header: "No.",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground tabular-nums">
+          {row.original.index + 1}
+        </span>
+      ),
+      size: 56,
+    },
+    {
+      id: "employee",
+      header: "Employee",
+      cell: ({ row }) => {
+        const { name, designation, pen } = row.original.row
+        // In the order's language; the other one, muted, while it is missing.
+        const shownName = name[language] || name[other]
+        const shownDesignation = designation[language] || designation[other]
+        return (
+          <div className="min-w-0">
+            <div
+              lang={name[language] ? language : other}
+              className={
+                name[language] ? "truncate" : "truncate text-muted-foreground"
+              }
+            >
+              {shownName || <NotEntered />}
+            </div>
+            <div className={`truncate ${muted}`}>
+              <span className="tabular-nums">{pen || "No PEN"}</span>
+              {shownDesignation && ` · ${shownDesignation}`}
+            </div>
+          </div>
+        )
+      },
+      size: 280,
+    },
+    {
+      id: "present",
+      header: "Scale & present pay",
+      cell: ({ row }) => {
+        const { scaleCode, presentPay, lastIncrementDate } = row.original.row
+        if (!scaleCode && !presentPay) return <NotEntered />
+        return (
+          <div className="min-w-0">
+            <div className="tabular-nums">
+              {scaleCode || "—"} · Rs{" "}
+              {presentPay ? formatRupees(Number(presentPay)) : "—"}
+            </div>
+            <div className={`${muted} tabular-nums`}>
+              Last {lastIncrementDate ? formatDate(lastIncrementDate) : "—"}
+            </div>
+          </div>
+        )
+      },
+      size: 180,
+    },
+    {
+      id: "new",
+      header: "New pay",
+      cell: ({ row }) => {
+        const { figures } = row.original
+        if (figures.newPay === null) return <NotEntered />
+        const present = Number(row.original.row.presentPay)
+        return (
+          <div>
+            <div className="font-medium tabular-nums">
+              Rs {formatRupees(figures.newPay)}
+            </div>
+            {present > 0 && (
+              <div className={`${muted} tabular-nums`}>
+                + {formatRupees(figures.newPay - present)}
+              </div>
+            )}
+          </div>
+        )
+      },
+      size: 130,
+    },
+    {
+      id: "dates",
+      header: "Increment from",
+      cell: ({ row }) => {
+        const { effectiveFrom, nextDueFrom } = row.original.figures
+        if (!effectiveFrom) return <NotEntered />
+        return (
+          <div className="tabular-nums">
+            <div>{formatDate(effectiveFrom)}</div>
+            <div className={muted}>
+              Next {nextDueFrom ? formatDate(nextDueFrom) : "none"}
+            </div>
+          </div>
+        )
+      },
+      size: 140,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => {
+        const { errors, figures } = row.original
+        const problems = Object.values(errors)
+        if (problems.length === 0) {
+          return (
+            <div className="flex flex-wrap gap-1">
+              <Badge variant="success-light">Ready</Badge>
+              {figures.overridden && (
+                <Badge variant="warning-light">Changed</Badge>
+              )}
+            </div>
+          )
+        }
+        return (
+          <div className="grid gap-1">
+            <div>
+              <Badge variant="warning-light">{problems.length} to fix</Badge>
+            </div>
+            {showErrors && (
+              <p className="text-xs leading-snug text-destructive">
+                {problems[0]}
+              </p>
+            )}
+          </div>
+        )
+      },
+      size: 200,
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Remove from order"
+            title="Remove from order"
+            onClick={(event) => {
+              event.stopPropagation()
+              onRemove(row.original.row.key)
+            }}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+      size: 64,
+    },
+  ]
+}
+
+/**
+ * The employees of the order: picked from the list or typed in. Click a row
+ * to fill in or change its details.
+ */
+export function OrderEmployees({
+  rows,
+  onChange,
+  language,
+  employees,
+  orderDate,
+  showErrors,
+  error,
+}: {
+  rows: IncrementRowForm[]
+  onChange: (rows: IncrementRowForm[]) => void
+  language: DocumentLanguage
+  employees: Employee[]
+  orderDate: string
+  /** Show each row's first problem (after a save attempt). */
+  showErrors: boolean
+  error?: string
+}) {
+  const [picking, setPicking] = useState(false)
+  const [editing, setEditing] = useState<EditState<IncrementRowForm>>({
+    open: false,
+    key: 0,
+  })
+
+  const data = useMemo(
+    () =>
+      rows.map((row, index): GridRow => ({
+        index,
+        row,
+        figures: rowFigures(row),
+        errors: validateRow(row, language, rows),
+      })),
+    [rows, language]
+  )
+
+  const tableColumns = useMemo(
+    () =>
+      columns(language, showErrors, (key) =>
+        onChange(rows.filter((row) => row.key !== key))
+      ),
+    [language, showErrors, onChange, rows]
+  )
+
+  const table = useTable({
+    features: dataGridFeatures,
+    columns: tableColumns,
+    data,
+    getRowId: (row: GridRow) => row.row.key,
+    // An order shows all its employees on one page.
+    state: { pagination: { pageIndex: 0, pageSize: 1000 } },
+  })
+
+  const inOrder = useMemo(
+    () => new Set(rows.map((row) => row.employeeId).filter(Boolean)),
+    [rows]
+  )
+
+  const editedRow = editing.value
+  const isNew = editedRow
+    ? !rows.some((row) => row.key === editedRow.key)
+    : false
+  const ready = data.filter((row) => Object.keys(row.errors).length === 0)
+
+  function saveRow(row: IncrementRowForm) {
+    onChange(
+      isNew
+        ? [...rows, row]
+        : rows.map((current) => (current.key === row.key ? row : current))
+    )
+  }
+
+  return (
+    <>
+      <DataGrid
+        table={table}
+        recordCount={data.length}
+        onRowClick={(row) => setEditing(openEdit(row.row))}
+        emptyMessage="No employees yet. Pick them from the employee list, or type one in."
+        tableLayout={{ headerBackground: true }}
+      >
+        <Frame spacing="sm" className="w-full">
+          <FrameHeader className="gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-col">
+                <FrameTitle>Employees</FrameTitle>
+                <FrameDescription>
+                  {rows.length === 0
+                    ? "Click a row to fill in or change its details."
+                    : `${rows.length} in this order, ${ready.length} ready. Click a row to fill in or change its details.`}
+                </FrameDescription>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <Button
+                  variant="outline"
+                  onClick={() => setEditing(openEdit(emptyRow()))}
+                >
+                  <UserPen />
+                  Type in
+                </Button>
+                <Button onClick={() => setPicking(true)}>
+                  <Users />
+                  Pick from list
+                </Button>
+              </div>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </FrameHeader>
+          <FramePanel className="p-0">
+            <DataGridContainer className="rounded-none border-0">
+              <DataGridScrollArea>
+                <DataGridTable />
+              </DataGridScrollArea>
+            </DataGridContainer>
+          </FramePanel>
+        </Frame>
+      </DataGrid>
+
+      <PickEmployeesDialog
+        open={picking}
+        onOpenChange={setPicking}
+        employees={employees}
+        inOrder={inOrder}
+        dueBy={orderDate}
+        onAdd={(picked) => onChange([...rows, ...picked.map(rowFromEmployee)])}
+      />
+
+      <EditDialog
+        state={editing}
+        onOpenChange={(open) => setEditing((state) => ({ ...state, open }))}
+        toForm={(row: IncrementRowForm) => row}
+        title={
+          isNew
+            ? "Type in an employee"
+            : `${editedRow?.name[language] || editedRow?.name.en || "Employee"} in this order`
+        }
+        description={
+          editedRow?.employeeId
+            ? "From the employee list. What you fill in here is saved back to the list when you save the order."
+            : "Typed in for this order. If the PEN is in the employee list, saving the order updates that employee."
+        }
+        validate={(form) => validateRow(form, language, rows)}
+        save={async (form) => {
+          const errors = validateRow(form, language, rows)
+          if (Object.keys(errors).length > 0) return { ok: false, errors }
+          saveRow(form)
+          return { ok: true }
+        }}
+      >
+        {(form, set, errors) => (
+          <RowFields
+            form={form}
+            set={set}
+            errors={errors}
+            language={language}
+          />
+        )}
+      </EditDialog>
+    </>
+  )
+}

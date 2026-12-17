@@ -90,7 +90,8 @@ function rs(amount: number) {
   return `Rs ${formatRupees(amount)}`
 }
 
-function payProblem(scaleCode: string, payText: string) {
+/** Why `payText` cannot be the basic pay on `scaleCode`, or undefined. */
+export function payProblem(scaleCode: string, payText: string) {
   if (!payText.trim()) return "Enter the basic pay for this scale."
   const pay = Number(payText)
   if (!Number.isInteger(pay) || pay <= 0)
@@ -142,10 +143,13 @@ export function validateEmployee(
     if (pay) errors.presentPay = pay
   }
 
+  // An increment order can sanction an increment that starts in a coming
+  // month, so the date may be ahead, but not by more than a year.
   const date = form.lastIncrementDate
   if (date && !isIsoDate(date)) errors.lastIncrementDate = "Not a valid date."
-  else if (date > today) {
-    errors.lastIncrementDate = "The last increment cannot be in the future."
+  else if (date > addYears(today, 1)) {
+    errors.lastIncrementDate =
+      "The last increment cannot be more than a year ahead."
   }
 
   return errors

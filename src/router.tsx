@@ -22,7 +22,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       {
-        path: "documents/:typeId",
+        // A new document, or with :documentId a saved one.
+        path: "documents/:typeId/:documentId?",
         element: <DocumentPage />,
         handle: {
           crumb: (params) =>

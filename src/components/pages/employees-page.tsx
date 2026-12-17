@@ -46,7 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ageOn, formatDate, todayIso } from "@/lib/dates"
+import { addYears, ageOn, formatDate, todayIso } from "@/lib/dates"
 import type { BilingualText, Employee, Gender } from "@/lib/db"
 import {
   deleteEmployee,
@@ -699,7 +699,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                   label="Last increment"
                   title="Date of last increment, or of joining or promotion"
                   type="date"
-                  max={todayIso()}
+                  max={addYears(todayIso(), 1)}
                   value={form.lastIncrementDate}
                   error={errors.lastIncrementDate}
                   onChange={(event) =>

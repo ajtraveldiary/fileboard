@@ -1,6 +1,7 @@
 import { Hammer } from "lucide-react"
 import { Link, useParams } from "react-router"
 
+import { IncrementOrderPage } from "@/components/increment-order/increment-order-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
@@ -13,12 +14,14 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { getDocumentType } from "@/lib/document-types"
+import { incrementOrderType } from "@/lib/increment-order"
 
 export function DocumentPage() {
   const { typeId } = useParams()
   const type = getDocumentType(typeId)
 
   if (!type?.available) return <NotFoundPage />
+  if (type.id === incrementOrderType) return <IncrementOrderPage />
 
   return (
     <div className="mx-auto max-w-5xl">
