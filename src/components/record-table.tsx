@@ -35,7 +35,12 @@ import { DataGridPagination } from "@/components/reui/data-grid/data-grid-pagina
 import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area"
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import {
+  Frame,
+  FrameFooter,
+  FrameHeader,
+  FramePanel,
+} from "@/components/reui/frame"
 import {
   Dialog,
   DialogClose,
@@ -472,14 +477,15 @@ export function RecordTable<T extends { id: string }, F>({
         emptyMessage={records.length === 0 ? emptyMessage : noMatchMessage}
         tableLayout={{ headerBackground: true, rowsPinnable: true }}
       >
-        <Card
-          className="w-full gap-0 py-0"
+        <Frame
+          spacing="sm"
+          className="w-full"
           onClickCapture={(event) => {
             const row = (event.target as Element).closest("tbody tr")
             clicked.current = row ? clickAnchor(row, event.clientX) : undefined
           }}
         >
-          <CardHeader className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3">
+          <FrameHeader className="flex-row flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
               {search && (
                 <InputGroup className="w-64">
@@ -536,18 +542,18 @@ export function RecordTable<T extends { id: string }, F>({
                 {addLabel}
               </Button>
             </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <DataGridContainer className="rounded-none border-x-0">
+          </FrameHeader>
+          <FramePanel className="p-0">
+            <DataGridContainer className="rounded-none border-0">
               <DataGridScrollArea>
                 <DataGridTable />
               </DataGridScrollArea>
             </DataGridContainer>
-          </CardContent>
-          <CardFooter className="border-none bg-transparent px-3.5 py-2">
+          </FramePanel>
+          <FrameFooter>
             <DataGridPagination />
-          </CardFooter>
-        </Card>
+          </FrameFooter>
+        </Frame>
       </DataGrid>
     </DraftContext>
   )

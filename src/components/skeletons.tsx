@@ -2,7 +2,7 @@
  * Loading placeholders shaped like the screens they stand in for, built from
  * the free ReUI skeleton patterns (c-skeleton-2, -4, -5, -7).
  */
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import { Frame, FrameHeader, FramePanel } from "@/components/reui/frame"
 import { Skeleton } from "@/components/ui/skeleton"
 
 function repeat(count: number) {
@@ -25,13 +25,13 @@ function LoadingRegion({
   )
 }
 
-/** A card title and description, as in `CardHeader`. */
-function CardHeaderSkeleton() {
+/** A frame title and description, as in `FrameHeader`. */
+function FrameHeaderSkeleton() {
   return (
-    <CardHeader className="gap-2">
+    <FrameHeader className="gap-2">
       <Skeleton className="h-5 w-40" />
       <Skeleton className="h-4 w-3/4" />
-    </CardHeader>
+    </FrameHeader>
   )
 }
 
@@ -47,17 +47,17 @@ export function OfficeProfileSkeleton({ rows = 3 }: { rows?: number }) {
 
   return (
     <LoadingRegion label="Loading office profile" className="grid gap-4">
-      <Card size="sm">
-        <CardHeaderSkeleton />
-        <CardContent className="grid gap-3 sm:grid-cols-2">
+      <Frame spacing="sm">
+        <FrameHeaderSkeleton />
+        <FramePanel className="grid gap-3 sm:grid-cols-2">
           {repeat(2).map((index) => (
             <div key={index} className="flex items-center gap-2">
               <Skeleton className="size-4 shrink-0 rounded-full" />
               <Skeleton className="h-4 w-40" />
             </div>
           ))}
-        </CardContent>
-      </Card>
+        </FramePanel>
+      </Frame>
       <div className="flex gap-4">
         {repeat(3).map((index) => (
           <Skeleton key={index} className="h-5 w-24" />
@@ -120,15 +120,15 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
 /** A list of small cards, one per saved document. */
 export function DocumentListSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <LoadingRegion label="Loading saved documents" className="grid gap-3">
-      {repeat(rows).map((index) => (
-        <Card key={index} size="sm">
-          <CardHeader className="gap-2">
+    <LoadingRegion label="Loading saved documents">
+      <Frame spacing="sm" stacked className="w-full">
+        {repeat(rows).map((index) => (
+          <FramePanel key={index} className="space-y-2">
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-3.5 w-2/3" />
-          </CardHeader>
-        </Card>
-      ))}
+          </FramePanel>
+        ))}
+      </Frame>
     </LoadingRegion>
   )
 }

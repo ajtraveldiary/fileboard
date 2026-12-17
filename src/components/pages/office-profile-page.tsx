@@ -9,12 +9,12 @@ import { PageHeader } from "@/components/page-header"
 import { OfficeProfileSkeleton } from "@/components/skeletons"
 import { Badge } from "@/components/reui/badge"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { DocumentLanguage, OfficeProfile } from "@/lib/db"
 import { getOfficeProfile, missingProfileFields } from "@/lib/office-profile"
@@ -26,15 +26,15 @@ const languages: { code: DocumentLanguage; label: string }[] = [
 
 function ReadinessCard({ profile }: { profile: OfficeProfile | null }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Ready for orders</CardTitle>
-        <CardDescription>
+    <Frame spacing="sm">
+      <FrameHeader>
+        <FrameTitle>Ready for orders</FrameTitle>
+        <FrameDescription>
           An order can be made in a language once the default office, the
           default officer and every Copy to line are filled in it.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel className="grid gap-3 sm:grid-cols-2">
         {languages.map(({ code, label }) => {
           const missing = missingProfileFields(profile, code)
           return (
@@ -55,8 +55,8 @@ function ReadinessCard({ profile }: { profile: OfficeProfile | null }) {
             </div>
           )
         })}
-      </CardContent>
-    </Card>
+      </FramePanel>
+    </Frame>
   )
 }
 

@@ -6,12 +6,12 @@ import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
 import {
   Field,
   FieldDescription,
@@ -66,9 +66,9 @@ function ResultCard({ result }: { result: IncrementResult }) {
   ]
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
+    <Frame>
+      <FrameHeader>
+        <FrameTitle className="flex flex-wrap items-center gap-2">
           Result
           <Badge variant={result.kind === "regular" ? "secondary" : "info"}>
             {result.kind === "regular"
@@ -78,9 +78,9 @@ function ResultCard({ result }: { result: IncrementResult }) {
           {result.dateChanged && (
             <Badge variant="warning">Increment date changed</Badge>
           )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        </FrameTitle>
+      </FrameHeader>
+      <FramePanel className="space-y-4">
         <dl className="grid gap-4 sm:grid-cols-2">
           {rows.map(([label, value]) => (
             <div key={label}>
@@ -105,8 +105,8 @@ function ResultCard({ result }: { result: IncrementResult }) {
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+      </FramePanel>
+    </Frame>
   )
 }
 
@@ -123,14 +123,14 @@ function StagesCard({
   if (!scale) return null
 
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Stages of {scale.code}</CardTitle>
-        <CardDescription className="break-all">
+    <Frame spacing="sm">
+      <FrameHeader>
+        <FrameTitle>Stages of {scale.code}</FrameTitle>
+        <FrameDescription className="break-all">
           {scaleText(scale)}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel>
         <ul className="flex flex-wrap gap-1.5">
           {scale.stages.map((stage) => (
             <li key={stage}>
@@ -149,8 +149,8 @@ function StagesCard({
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </FramePanel>
+    </Frame>
   )
 }
 
@@ -187,14 +187,14 @@ export function PayCalculatorPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Employee</CardTitle>
-            <CardDescription>
+        <Frame>
+          <FrameHeader>
+            <FrameTitle>Employee</FrameTitle>
+            <FrameDescription>
               The new pay and dates update as you type.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </FrameDescription>
+          </FrameHeader>
+          <FramePanel>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="scale">Scale of pay</FieldLabel>
@@ -281,16 +281,16 @@ export function PayCalculatorPage() {
                 </Select>
               </Field>
             </FieldGroup>
-          </CardContent>
-        </Card>
+          </FramePanel>
+        </Frame>
 
         <div className="space-y-6">
           {result === null && (
-            <Card>
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            <Frame>
+              <FramePanel className="py-10 text-center text-sm text-muted-foreground">
                 Enter the present pay and the date of the last increment.
-              </CardContent>
-            </Card>
+              </FramePanel>
+            </Frame>
           )}
           {result && !result.ok && (
             <Alert variant="destructive">

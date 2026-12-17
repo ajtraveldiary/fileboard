@@ -6,15 +6,15 @@ import { Link } from "react-router"
 import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Frame,
+  FrameDescription,
+  FrameFooter,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -50,14 +50,14 @@ function LocalDataCard() {
   ] as const
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Local data</CardTitle>
-        <CardDescription>
+    <Frame>
+      <FrameHeader>
+        <FrameTitle>Local data</FrameTitle>
+        <FrameDescription>
           Everything is stored in this browser. Nothing is sent to a server.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel className="space-y-4">
         <dl className="grid grid-cols-3 gap-4">
           {rows.map(([label, value]) => (
             <div key={label} className="space-y-1">
@@ -85,14 +85,14 @@ function LocalDataCard() {
               <AlertDescription>{result.error}</AlertDescription>
             </Alert>
           ))}
-      </CardContent>
-      <CardFooter>
+      </FramePanel>
+      <FrameFooter className="items-start">
         <Button variant="outline" onClick={check} disabled={checking}>
           {checking && <Spinner />}
           Run storage check
         </Button>
-      </CardFooter>
-    </Card>
+      </FrameFooter>
+    </Frame>
   )
 }
 
@@ -104,15 +104,15 @@ function PersistenceCard() {
   }, [])
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Keep data safe</CardTitle>
-        <CardDescription>
+    <Frame>
+      <FrameHeader>
+        <FrameTitle>Keep data safe</FrameTitle>
+        <FrameDescription>
           Browsers may clear site data when the disk is full. Protection asks
           the browser to keep FileBoard's data.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel>
         {state ? (
           <Badge variant={state === "persisted" ? "success" : "secondary"}>
             {persistenceText[state]}
@@ -120,9 +120,9 @@ function PersistenceCard() {
         ) : (
           <Skeleton className="h-5 w-24 rounded-full" />
         )}
-      </CardContent>
+      </FramePanel>
       {state === "not-persisted" && (
-        <CardFooter>
+        <FrameFooter className="items-start">
           <Button
             variant="outline"
             onClick={async () => setState(await requestPersistence())}
@@ -130,23 +130,23 @@ function PersistenceCard() {
             <ShieldCheck />
             Protect my data
           </Button>
-        </CardFooter>
+        </FrameFooter>
       )}
-    </Card>
+    </Frame>
   )
 }
 
 function PrintCheckCard() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Fonts and printing</CardTitle>
-        <CardDescription>
+    <Frame>
+      <FrameHeader>
+        <FrameTitle>Fonts and printing</FrameTitle>
+        <FrameDescription>
           A sample A4 page in English and Malayalam, to check fonts and print
           margins.
-        </CardDescription>
-      </CardHeader>
-      <CardFooter>
+        </FrameDescription>
+      </FrameHeader>
+      <FrameFooter className="items-start">
         <Link
           to="/settings/print-check"
           className={buttonVariants({ variant: "outline" })}
@@ -154,8 +154,8 @@ function PrintCheckCard() {
           <Printer />
           Open sample page
         </Link>
-      </CardFooter>
-    </Card>
+      </FrameFooter>
+    </Frame>
   )
 }
 

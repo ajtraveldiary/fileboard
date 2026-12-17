@@ -4,11 +4,11 @@ import { Archive } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { DocumentListSkeleton } from "@/components/skeletons"
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Frame,
+  FrameDescription,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
 import {
   Empty,
   EmptyDescription,
@@ -49,20 +49,18 @@ export function SavedDocumentsPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="grid gap-3">
+        <Frame spacing="sm" stacked className="w-full">
           {documents.map((document) => (
-            <Card key={document.id} size="sm">
-              <CardHeader>
-                <CardTitle>{document.title}</CardTitle>
-                <CardDescription>
-                  {getDocumentType(document.type)?.title ?? document.type} ·{" "}
-                  {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
-                  {dateFormat.format(document.updatedAt)}
-                </CardDescription>
-              </CardHeader>
-            </Card>
+            <FramePanel key={document.id} className="space-y-1">
+              <FrameTitle>{document.title}</FrameTitle>
+              <FrameDescription>
+                {getDocumentType(document.type)?.title ?? document.type} ·{" "}
+                {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
+                {dateFormat.format(document.updatedAt)}
+              </FrameDescription>
+            </FramePanel>
           ))}
-        </div>
+        </Frame>
       )}
     </div>
   )

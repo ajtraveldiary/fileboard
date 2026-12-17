@@ -5,16 +5,17 @@ import { Link } from "react-router"
 import { PageHeader } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
-import { buttonVariants } from "@/components/ui/button"
 import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from "@/components/reui/frame"
+import { buttonVariants } from "@/components/ui/button"
 import { documentCategories, documentTypes } from "@/lib/document-types"
 import { getOfficeProfile } from "@/lib/office-profile"
+import { cn } from "@/lib/utils"
 
 function OfficeProfileNotice() {
   const profile = useLiveQuery(getOfficeProfile)
@@ -47,25 +48,33 @@ export function HomePage() {
       />
       <OfficeProfileNotice />
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         {documentCategories.map((category) => (
-          <section key={category} className="space-y-3">
-            <h2 className="text-sm font-medium text-muted-foreground">
-              {category}
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Frame
+            key={category}
+            role="region"
+            aria-label={category}
+            className="w-full"
+          >
+            <FrameHeader>
+              <FrameTitle>{category}</FrameTitle>
+            </FrameHeader>
+            <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {documentTypes
                 .filter((type) => type.category === category)
                 .map((type) => (
-                  <Card
+                  <FramePanel
                     key={type.id}
-                    className={type.available ? undefined : "opacity-70"}
+                    className={cn(
+                      "flex flex-col gap-4",
+                      !type.available && "opacity-70"
+                    )}
                   >
-                    <CardHeader>
-                      <CardTitle>{type.title}</CardTitle>
-                      <CardDescription>{type.description}</CardDescription>
-                    </CardHeader>
-                    <CardFooter className="mt-auto">
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-semibold">{type.title}</h3>
+                      <FrameDescription>{type.description}</FrameDescription>
+                    </div>
+                    <div className="mt-auto">
                       {type.available ? (
                         <Link
                           to={`/documents/${type.id}`}
@@ -77,11 +86,11 @@ export function HomePage() {
                       ) : (
                         <Badge variant="secondary">Coming soon</Badge>
                       )}
-                    </CardFooter>
-                  </Card>
+                    </div>
+                  </FramePanel>
                 ))}
             </div>
-          </section>
+          </Frame>
         ))}
       </div>
     </div>
