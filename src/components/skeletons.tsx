@@ -96,6 +96,8 @@ export function EmployeeTableSkeleton({ rows = 6 }: { rows?: number }) {
       <Skeleton className="h-4 w-20 shrink-0" />
       <Skeleton className="h-4 flex-1" />
       <Skeleton className="hidden h-4 w-36 shrink-0 md:block" />
+      <Skeleton className="hidden h-4 w-16 shrink-0 lg:block" />
+      <Skeleton className="hidden h-4 w-20 shrink-0 lg:block" />
       <Skeleton className="hidden h-4 w-28 shrink-0 sm:block" />
       <Skeleton className="h-4 w-24 shrink-0" />
     </>

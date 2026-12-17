@@ -4,6 +4,7 @@ import type { Params, UIMatch } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { ThemeMenu } from "@/components/theme-menu"
+import { UpdateNotice } from "@/components/update-notice"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -82,6 +83,7 @@ export function AppLayout() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <UpdateNotice />
     </TooltipProvider>
   )
 }
