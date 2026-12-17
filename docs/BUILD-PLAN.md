@@ -159,6 +159,18 @@ Built in small steps, like Phase 1.
 Real-world review: you and a few clerks use it on real cases; fix wording,
 layout, spacing, numbering.
 
+First pass (done), from a sample order of five cases in both languages:
+- Employee table: each column is as wide as its longest word in either
+  language, so headers no longer break mid-word ("increme/nt") and a scale
+  such as 14800-22970 stays on one line
+- Malayalam body text is left-aligned (justified lines left wide gaps)
+- Malayalam stagnation increments are written in words (ഒന്നാം …), since
+  "1-ാം" prints a dotted circle; the leave note uses shorter words
+- With more than one paper read, the preamble names the pay revision order
+  by number: "read as paper 1 above" / "സൂചന (1)-ലെ"
+
+Next: notes from real cases.
+
 ### 2.5 Performance + accessibility pass
 
 **Done when:** you are happy to hand it to other offices.

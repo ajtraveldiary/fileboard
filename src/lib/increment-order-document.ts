@@ -83,7 +83,7 @@ interface Wording {
  * "14800-22970", a date), so no word breaks in the middle; the name column
  * takes the rest.
  */
-const columnWidths = [6, 25, 15, 12, 14, 13, 15]
+const columnWidths = [6, 24, 15, 12, 15, 13, 15]
 
 const wording: Record<DocumentLanguage, Wording> = {
   en: {
@@ -195,7 +195,7 @@ const wording: Record<DocumentLanguage, Wording> = {
         `കെ.എസ്.ആർ. ഭാഗം I ചട്ടം 28A പ്രകാരം ${date}-ൽ ശമ്പളം പുനർനിർണ്ണയിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
     },
     leave: {
-      leave: "അവധിയിലായിരിക്കെ അർഹമാകുന്നത്; അവധി ശമ്പളത്തിൽ ലഭിക്കും",
+      leave: "അവധിക്കാലത്ത് അർഹമാകുന്നത്; അവധി ശമ്പളത്തിൽ ലഭിക്കും",
       lwa: "ശൂന്യവേതനാവധിയിൽ; വർദ്ധിച്ച ശമ്പളം ജോലിയിൽ പുനഃപ്രവേശിക്കുന്ന തീയതി മുതൽ ലഭിക്കും",
     },
     partTime: (category) => `പാർട്ട് ടൈം കാറ്റഗറി ${category}`,
