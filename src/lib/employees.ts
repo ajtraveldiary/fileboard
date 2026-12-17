@@ -103,12 +103,12 @@ export function payProblem(scaleCode: string, payText: string) {
   const below = scale.stages.filter((stage) => stage < pay).at(-1)
   const above = scale.stages.find((stage) => stage > pay)
   if (below === undefined) {
-    return `${rs(pay)} is below the minimum of ${scale.code} (${rs(scale.min)}).`
+    return `${rs(pay)} is below the minimum of ${scale.name} (${rs(scale.min)}).`
   }
   if (above === undefined) {
-    return `${rs(pay)} is above the maximum of ${scale.code} (${rs(scale.max)}) but is not the maximum plus whole stagnation increments.`
+    return `${rs(pay)} is above the maximum of ${scale.name} (${rs(scale.max)}) but is not the maximum plus whole stagnation increments.`
   }
-  return `${rs(pay)} is not a stage of ${scale.code}. The nearest stages are ${rs(below)} and ${rs(above)}.`
+  return `${rs(pay)} is not a stage of ${scale.name}. The nearest stages are ${rs(below)} and ${rs(above)}.`
 }
 
 /** Problems with the form, by field. Empty when it can be saved. */

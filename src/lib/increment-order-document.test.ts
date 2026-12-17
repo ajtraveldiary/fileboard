@@ -212,3 +212,59 @@ describe("the increment order document", () => {
     expect(countMissing(model)).toBe(0)
   })
 })
+
+describe("special cases in the order", () => {
+  it("notes promotion and cites the order that fixed the pay", () => {
+    const basis = "Proceedings No. A1-50/2025 dated 10.05.2025"
+    const model = incrementOrderDocument(
+      order({
+        references: ["G.O. one"],
+        rows: [
+          row({
+            countedFrom: "promotion",
+            lastIncrementDate: "2025-05-01",
+            basisOrder: ` ${basis} `,
+          }),
+          row({ pen: "654321", countedFrom: "refixation", basisOrder: basis }),
+        ],
+      })
+    )
+    const table = find(model, "table")
+    expect(cellText(table, 0, 1)).toMatch(
+      /\(First increment after promotion on 01\.05\.2025\)$/
+    )
+    expect(cellText(table, 1, 1)).toMatch(/re-fixation of pay .* Rule 28A/)
+    // Each order once, after the order's own references.
+    expect(find(model, "labelled").type).toBe("labelled")
+    const read = model.blocks.filter((block) => block.type === "labelled")[1]
+    expect(read.type === "labelled" && read.items.map(plainText)).toEqual([
+      "G.O. one",
+      basis,
+    ])
+  })
+
+  it("notes leave on the date of increment, even with own figures", () => {
+    const table = find(
+      incrementOrderDocument(
+        order({
+          rows: [
+            row({ leave: "leave" }),
+            row({ pen: "654321", leave: "lwa", newPayOverride: "32700" }),
+          ],
+        })
+      ),
+      "table"
+    )
+    expect(cellText(table, 0, 1)).toMatch(/drawn in the leave salary\)$/)
+    expect(cellText(table, 1, 1)).toMatch(/date of rejoining duty\)$/)
+  })
+
+  it("names the part-time category under the scale", () => {
+    const model = incrementOrderDocument(
+      order({ rows: [row({ scaleCode: "PT3", presentPay: "14500" })] }, "ml")
+    )
+    const table = find(model, "table")
+    expect(cellText(table, 0, 2)).toBe("11500-18940 / (പാർട്ട് ടൈം കാറ്റഗറി III)")
+    expect(cellText(table, 0, 5)).toBe("14,830")
+  })
+})

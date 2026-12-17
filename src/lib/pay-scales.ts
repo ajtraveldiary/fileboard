@@ -15,6 +15,11 @@ export interface PayRevision {
   /** The master scale as written in the order: start-increment-stage-...-end. */
   masterScale: string
   scales: PayScaleRange[]
+  /**
+   * Scales of part-time contingent employees. They are not cut from the
+   * master scale: each is written out in full.
+   */
+  partTimeScales: PartTimeScaleRange[]
 }
 
 export interface PayScaleRange {
@@ -24,10 +29,37 @@ export interface PayScaleRange {
   max: number
 }
 
+/** A part-time contingent scale, written as in the order. */
+export interface PartTimeScaleRange {
+  /** Our own code, e.g. "PT1"; the order names it by category only. */
+  code: string
+  /** "I", "II" or "III". */
+  category: string
+  /** start-increment-stage-...-end. */
+  stages: string
+}
+
 /** A scale with its stages filled in. */
 export interface PayScale extends PayScaleRange {
   stages: number[]
+  partTime: boolean
+  /** Stagnation increments allowed at the maximum; the last is biennial. */
+  maxStagnation: number
+  /** "S7" or "Part-time Category I". */
+  name: string
+  /** Part-time category, "I" to "III"; "" for a full-time scale. */
+  category: string
 }
+
+/** Stagnation increments at the maximum of a full-time scale. */
+export const fullTimeStagnation = 5
+
+/**
+ * Stagnation increments at the maximum of a part-time contingent scale:
+ * three, two annual and the third biennial (11th Pay Revision, Annexure VII
+ * item xi).
+ */
+export const partTimeStagnation = 3
 
 /**
  * 11th Pay Revision, G.O.(P) No.27/2021/Fin dated 10.02.2021, Annexure I.
@@ -68,6 +100,25 @@ export const eleventhPayRevision: PayRevision = {
     { code: "S25", min: 118100, max: 163400 },
     { code: "S26", min: 123700, max: 166800 },
     { code: "S27", min: 129300, max: 166800 },
+  ],
+  // Para 32 of the order: part-time contingent employees, including
+  // patient employees in the Health Services department.
+  partTimeScales: [
+    {
+      code: "PT1",
+      category: "I",
+      stages: "14800-340-17180-370-19030-410-20670-460-22970",
+    },
+    {
+      code: "PT2",
+      category: "II",
+      stages: "13000-330-15970-360-17410-390-19360-430-21080",
+    },
+    {
+      code: "PT3",
+      category: "III",
+      stages: "11500-300-14500-330-17140-360-18940",
+    },
   ],
 }
 
@@ -112,22 +163,51 @@ export function formatStages(stages: number[]): string {
 
 const scaleCache = new Map<PayRevision, PayScale[]>()
 
-/** All scales of a revision, each with its stages. */
+/**
+ * All scales of a revision, each with its stages: the full-time scales,
+ * then the part-time contingent ones.
+ */
 export function getScales(revision = currentPayRevision): PayScale[] {
   const cached = scaleCache.get(revision)
   if (cached) return cached
 
   const master = parseStages(revision.masterScale)
-  const scales = revision.scales.map((range) => {
+  const fullTime = revision.scales.map((range): PayScale => {
     const from = master.indexOf(range.min)
     const to = master.indexOf(range.max)
     if (from === -1 || to === -1 || to <= from) {
       throw new Error(`${range.code} is not a stretch of the master scale`)
     }
-    return { ...range, stages: master.slice(from, to + 1) }
+    return {
+      ...range,
+      stages: master.slice(from, to + 1),
+      partTime: false,
+      maxStagnation: fullTimeStagnation,
+      name: range.code,
+      category: "",
+    }
   })
+  const partTime = revision.partTimeScales.map((range): PayScale => {
+    const stages = parseStages(range.stages)
+    return {
+      code: range.code,
+      min: stages[0],
+      max: stages[stages.length - 1],
+      stages,
+      partTime: true,
+      maxStagnation: partTimeStagnation,
+      name: `Part-time Category ${range.category}`,
+      category: range.category,
+    }
+  })
+  const scales = [...fullTime, ...partTime]
   scaleCache.set(revision, scales)
   return scales
+}
+
+/** "S7 · 31,100 – 66,800", for pickers. */
+export function scaleLabel(scale: PayScale) {
+  return `${scale.name} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`
 }
 
 export function getScale(code: string, revision = currentPayRevision) {

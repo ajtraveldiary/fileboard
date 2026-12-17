@@ -43,6 +43,42 @@ import { currentPayRevision, getScale } from "@/lib/pay-scales"
 
 export const incrementOrderType = "annual-increment"
 
+/** What the year of service for the increment is counted from. */
+export type CountedFrom = "increment" | "joining" | "promotion" | "refixation"
+
+export const countedFromOptions: {
+  value: CountedFrom
+  label: string
+  /** The label of the date input. */
+  dateLabel: string
+}[] = [
+  { value: "increment", label: "Last increment", dateLabel: "Last increment" },
+  {
+    value: "joining",
+    label: "Joining service (first increment)",
+    dateLabel: "Date of joining",
+  },
+  {
+    value: "promotion",
+    label: "Promotion (pay fixed under Rule 28A)",
+    dateLabel: "Date of promotion",
+  },
+  {
+    value: "refixation",
+    label: "Re-fixation of pay (Rule 28A option)",
+    dateLabel: "Date of re-fixation",
+  },
+]
+
+/** Whether the employee is on leave on the date of increment. */
+export type LeaveOnDue = "none" | "leave" | "lwa"
+
+export const leaveOnDueOptions: { value: LeaveOnDue; label: string }[] = [
+  { value: "none", label: "On duty" },
+  { value: "leave", label: "On leave with leave salary" },
+  { value: "lwa", label: "On leave without allowances" },
+]
+
 /** One employee of the order. Numbers stay text until saved. */
 export interface IncrementRowForm {
   /** Id of the row within the order. */
@@ -55,9 +91,18 @@ export interface IncrementRowForm {
   gender: Gender | ""
   scaleCode: string
   presentPay: string
+  /** What `lastIncrementDate` is the date of. */
+  countedFrom: CountedFrom
   /** Date the last increment was drawn from, or of joining or promotion. */
   lastIncrementDate: string
+  /**
+   * The order that fixed or re-fixed the pay, for promotion and re-fixation
+   * rows; printed in the "Read" list. Optional.
+   */
+  basisOrder: string
   nonQualifyingDays: string
+  /** On leave on the date of increment. */
+  leave: LeaveOnDue
   bar: IncrementBar
   /** The clerk has decided the increment is allowed in spite of `bar`. */
   barCleared: boolean
@@ -359,8 +404,11 @@ export function emptyRow(): IncrementRowForm {
     gender: "",
     scaleCode: "",
     presentPay: "",
+    countedFrom: "increment",
     lastIncrementDate: "",
+    basisOrder: "",
     nonQualifyingDays: "",
+    leave: "none",
     bar: "none",
     barCleared: false,
     newPayOverride: "",
@@ -463,6 +511,44 @@ export function rowFigures(row: IncrementRowForm): RowFigures {
   }
 }
 
+const countedFromDateName: Record<CountedFrom, string> = {
+  increment: "date of the last increment",
+  joining: "date of joining",
+  promotion: "date of promotion",
+  refixation: "date of re-fixation of pay",
+}
+
+/**
+ * Notes on the row's case beyond the engine's: what was counted from, and
+ * leave on the date of increment (Rules 28A, 33 and 93, Part I KSR).
+ */
+export function caseNotes(row: IncrementRowForm): string[] {
+  const notes: string[] = []
+  if (row.countedFrom === "joining") {
+    notes.push(
+      "First increment: due one year after joining, drawn from the first day of that month."
+    )
+  } else if (row.countedFrom === "promotion") {
+    notes.push(
+      "After promotion, the next increment falls due one year from the date the pay was fixed in the higher post (Rule 28A, Part I KSR). If the pay was re-fixed on the date of increment in the lower post, pick “Re-fixation of pay” and enter that date."
+    )
+  } else if (row.countedFrom === "refixation") {
+    notes.push(
+      "The increment falls due one year from the date the pay was re-fixed under Rule 28A, Part I KSR."
+    )
+  }
+  if (row.leave === "leave") {
+    notes.push(
+      "Leave other than LWA counts for increment (Rule 33(b), Part I KSR), and leave salary is the pay admissible on duty (Rule 93), so the increment is drawn from its date in the leave salary."
+    )
+  } else if (row.leave === "lwa") {
+    notes.push(
+      "No pay is drawn during LWA, so the increased pay is drawn from the date of rejoining duty. LWA on medical certificate, for studies under Rule 91A, or continuing maternity leave counts for increment; any other LWA does not: enter its days as non-qualifying days."
+    )
+  }
+  return notes
+}
+
 /** Which field an engine error belongs to. */
 const calculationField: Record<IncrementErrorCode, RowField> = {
   "unknown-scale": "scaleCode",
@@ -516,7 +602,7 @@ export function validateRow(
   const pay = payProblem(row.scaleCode, row.presentPay)
   if (pay) errors.presentPay = pay
   if (!row.lastIncrementDate) {
-    errors.lastIncrementDate = "Enter the date of the last increment."
+    errors.lastIncrementDate = `Enter the ${countedFromDateName[row.countedFrom]}.`
   } else if (!isIsoDate(row.lastIncrementDate)) {
     errors.lastIncrementDate = "Not a valid date."
   }
@@ -646,7 +732,11 @@ export function rollRowForward(
   const next: IncrementRowForm = {
     ...row,
     key: crypto.randomUUID(),
+    // Next year's increment counts from this one, on duty unless told.
+    countedFrom: "increment",
+    basisOrder: "",
     nonQualifyingDays: "",
+    leave: "none",
     bar: "none",
     barCleared: false,
     newPayOverride: "",

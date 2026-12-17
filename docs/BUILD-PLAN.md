@@ -128,9 +128,16 @@ Built in small steps, like Phase 1.
 - No "leave without saving?" warning once the order is downloaded (PDF or Word)
 - "Start over": a blank order that keeps the office, officer, language and Copy to
 
-### 2.2 Edge cases
-Promotion in between, re-fixation, option cases, part-time, increments falling
-during leave (stagnation, LWA and probation/test/penalty bars are already in).
+### 2.2 Edge cases (done)
+- Part-time contingent employees: Categories I–III of the 11th Pay Revision
+  (para 32, Annexures VII–VIII), with 3 stagnation increments (the third biennial)
+- "Year counted from": last increment, joining, promotion (Rule 28A) or
+  re-fixation of pay (Rule 28A option); the order notes it under the name and
+  cites the order that fixed the pay in the Read list
+- On leave on the date of increment: leave with leave salary is drawn in the
+  leave salary (Rules 33(b), 93); LWA draws the increased pay from rejoining
+- Not built yet: the additional increment of part-time staff at 8, 15, 22 and
+  27 years; Time Bound Higher Grade cases (enter the lower-scale increment date)
 
 ### 2.3 Mobile, keyboard, states
 Mobile/tablet layout, keyboard flow, empty/error states.

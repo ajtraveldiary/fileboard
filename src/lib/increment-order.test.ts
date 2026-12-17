@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { db, type Employee, type OfficeProfile } from "@/lib/db"
 import { saveEmployee } from "@/lib/employees"
 import {
+  caseNotes,
   countErrors,
   defaultSubject,
   duplicateIncrementOrder,
@@ -18,6 +19,7 @@ import {
   pickedEmployee,
   pickedOfficer,
   rowFigures,
+  rollRowForward,
   rowFromEmployee,
   saveIncrementOrder,
   startOverOrder,
@@ -530,6 +532,41 @@ describe("saveIncrementOrder", () => {
     expect(made.employeeId).toBe("e1")
     expect(made.presentPay).toBe("31100")
     expect(made.bar).toBe("none")
+  })
+})
+
+describe("counted from and leave", () => {
+  it("asks for the date the row counts from", () => {
+    expect(
+      validateRow(
+        row({ countedFrom: "promotion", lastIncrementDate: "" }),
+        "en"
+      ).lastIncrementDate
+    ).toBe("Enter the date of promotion.")
+  })
+
+  it("explains promotion and leave cases", () => {
+    expect(caseNotes(row())).toEqual([])
+    expect(caseNotes(row({ countedFrom: "promotion" }))[0]).toMatch(/28A/)
+    expect(caseNotes(row({ leave: "leave" }))[0]).toMatch(/Rule 93/)
+    expect(caseNotes(row({ leave: "lwa" }))[0]).toMatch(/rejoining duty/)
+  })
+
+  it("moves a copied row back to a plain increment on duty", () => {
+    const rolled = rollRowForward(
+      row({
+        countedFrom: "promotion",
+        basisOrder: "Order",
+        leave: "lwa",
+      })
+    )
+    expect(rolled).toMatchObject({
+      countedFrom: "increment",
+      basisOrder: "",
+      leave: "none",
+      presentPay: "32000",
+      lastIncrementDate: "2026-06-01",
+    })
   })
 })
 

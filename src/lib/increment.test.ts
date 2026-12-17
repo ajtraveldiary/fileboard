@@ -154,6 +154,33 @@ describe("stagnation increments", () => {
   })
 })
 
+describe("part-time contingent scales", () => {
+  const partTime = { scaleCode: "PT3", lastIncrementDate: "2024-06-01" }
+
+  it("steps through the part-time stages", () => {
+    expect(ok({ ...partTime, presentPay: 14500 })).toMatchObject({
+      kind: "regular",
+      newPay: 14830,
+    })
+  })
+
+  it("allows three stagnation increments, the third two years on", () => {
+    const first = ok({ ...partTime, presentPay: 18940 })
+    expect(first).toMatchObject({
+      stagnationNumber: 1,
+      maxStagnation: 3,
+      newPay: 19300,
+    })
+    const second = ok({ ...partTime, presentPay: 19300 })
+    expect(second.nextDueFrom).toBe("2027-06-01")
+    const third = ok({ ...partTime, presentPay: 19660 })
+    expect(third).toMatchObject({ stagnationNumber: 3, nextDueFrom: null })
+    expect(errorCode({ ...partTime, presentPay: 20020 })).toBe(
+      "no-more-increments"
+    )
+  })
+})
+
 describe("problems", () => {
   it("rejects pay that is not a stage", () => {
     const result = calculateIncrement({ ...base, presentPay: 23500 })

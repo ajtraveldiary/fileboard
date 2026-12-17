@@ -32,12 +32,13 @@ import {
   formatRupees,
   getScale,
   getScales,
+  scaleLabel,
   scaleText,
 } from "@/lib/pay-scales"
 
 const scaleItems = getScales().map((scale) => ({
   value: scale.code,
-  label: `${scale.code} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`,
+  label: scaleLabel(scale),
 }))
 
 interface FormState {
@@ -67,7 +68,7 @@ function ResultCard({ result }: { result: IncrementResult }) {
           <Badge variant={result.kind === "regular" ? "secondary" : "info"}>
             {result.kind === "regular"
               ? "Regular increment"
-              : `Stagnation increment ${result.stagnationNumber} of 5`}
+              : `Stagnation increment ${result.stagnationNumber} of ${result.maxStagnation}`}
           </Badge>
           {result.dateChanged && (
             <Badge variant="warning">Increment date changed</Badge>
@@ -119,7 +120,7 @@ function StagesCard({
   return (
     <Frame spacing="sm">
       <FrameHeader>
-        <FrameTitle>Stages of {scale.code}</FrameTitle>
+        <FrameTitle>Stages of {scale.name}</FrameTitle>
         <FrameDescription className="break-all">
           {scaleText(scale)}
         </FrameDescription>

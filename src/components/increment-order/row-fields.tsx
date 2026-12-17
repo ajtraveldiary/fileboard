@@ -28,16 +28,19 @@ import type {
 import { displayText, genders, normalizePen } from "@/lib/employees"
 import { incrementBars } from "@/lib/increment"
 import {
+  caseNotes,
+  countedFromOptions,
+  leaveOnDueOptions,
   pickedEmployee,
   rowFigures,
   type IncrementRowForm,
   type RowErrors,
 } from "@/lib/increment-order"
-import { formatRupees, getScales } from "@/lib/pay-scales"
+import { formatRupees, getScales, scaleLabel } from "@/lib/pay-scales"
 
 const scaleItems = getScales().map((scale) => ({
   value: scale.code,
-  label: `${scale.code} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`,
+  label: scaleLabel(scale),
 }))
 
 const languageName: Record<DocumentLanguage, string> = {
@@ -172,6 +175,7 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
     )
   }
 
+  const notes = [...calculation.notes, ...caseNotes(row)]
   const rows: [string, string][] = [
     [
       "New basic pay",
@@ -195,7 +199,7 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
         >
           {calculation.kind === "regular"
             ? "Regular increment"
-            : `Stagnation increment ${calculation.stagnationNumber} of 5`}
+            : `Stagnation increment ${calculation.stagnationNumber} of ${calculation.maxStagnation}`}
         </Badge>
         {figures.overridden && (
           <Badge variant="warning-light">Changed by you</Badge>
@@ -209,9 +213,9 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
           </div>
         ))}
       </dl>
-      {calculation.notes.length > 0 && (
+      {notes.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-          {calculation.notes.map((note) => (
+          {notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
         </ul>
@@ -265,6 +269,10 @@ export function RowFields({
       set(key, next[key])
     }
   }
+
+  const countedFrom =
+    countedFromOptions.find((option) => option.value === form.countedFrom) ??
+    countedFromOptions[0]
 
   const worked = rowFigures({
     ...form,
@@ -368,16 +376,46 @@ export function RowFields({
             />
             {errors.presentPay && <FieldError>{errors.presentPay}</FieldError>}
           </Field>
+          <SelectField
+            id="row-counted-from"
+            label="Year counted from"
+            items={countedFromOptions}
+            value={form.countedFrom}
+            onValueChange={(value) => {
+              if (!value) return
+              set("countedFrom", value)
+              if (value === "increment" || value === "joining") {
+                set("basisOrder", "")
+              }
+            }}
+          />
           <TextField
             id="row-last-increment"
-            label="Last increment"
+            label={countedFrom.dateLabel}
             required
             type="date"
             value={form.lastIncrementDate}
             error={errors.lastIncrementDate}
-            description="For a first increment, the date of joining or promotion."
             onChange={(event) => set("lastIncrementDate", event.target.value)}
           />
+          {(form.countedFrom === "promotion" ||
+            form.countedFrom === "refixation") && (
+            <TextField
+              id="row-basis-order"
+              label="Order that fixed the pay"
+              className="sm:col-span-2"
+              lang={language}
+              autoComplete="off"
+              placeholder={
+                language === "ml"
+                  ? "നടപടിക്രമം നം. … തീയതി …"
+                  : "Proceedings No. A1-123/2026 dated 02.03.2026"
+              }
+              description="Optional. Printed in the Read list of the order."
+              value={form.basisOrder}
+              onChange={(event) => set("basisOrder", event.target.value)}
+            />
+          )}
           <Field data-invalid={errors.nonQualifyingDays ? true : undefined}>
             <FieldLabel htmlFor="row-days">Non-qualifying days</FieldLabel>
             <NumberInput
@@ -391,10 +429,19 @@ export function RowFields({
               <FieldError>{errors.nonQualifyingDays}</FieldError>
             ) : (
               <FieldDescription>
-                Days since the last increment that do not count, such as LWA.
+                Days that do not count: LWA taken without a medical certificate
+                (Rule 33(b), Part I KSR). Other leave counts.
               </FieldDescription>
             )}
           </Field>
+          <SelectField
+            id="row-leave"
+            label="On the date of increment"
+            items={leaveOnDueOptions}
+            description="Leave with leave salary: earned, half pay, commuted or maternity leave."
+            value={form.leave}
+            onValueChange={(value) => value && set("leave", value)}
+          />
           <SelectField
             id="row-bar"
             label="Anything barring the increment"

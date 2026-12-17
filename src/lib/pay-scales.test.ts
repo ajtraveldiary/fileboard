@@ -69,8 +69,34 @@ describe("11th Pay Revision master scale", () => {
     expect(master.at(-1)).toBe(166800)
   })
 
-  it("has 27 scales", () => {
-    expect(getScales()).toHaveLength(27)
+  it("has 27 full-time scales, then 3 part-time", () => {
+    const scales = getScales()
+    expect(scales.filter((scale) => !scale.partTime)).toHaveLength(27)
+    expect(scales.slice(27).map((scale) => scale.name)).toEqual([
+      "Part-time Category I",
+      "Part-time Category II",
+      "Part-time Category III",
+    ])
+  })
+
+  // Para 32 and Annexure VIII of the order.
+  it.each([
+    ["PT1", 14800, 22970, 22],
+    ["PT2", 13000, 21080, 23],
+    ["PT3", 11500, 18940, 24],
+  ])("%s runs %i to %i in %i stages", (code, min, max, count) => {
+    const scale = getScale(code)!
+    expect(scale).toMatchObject({ min, max, partTime: true, maxStagnation: 3 })
+    expect(scale.stages).toHaveLength(count)
+  })
+
+  it("matches the part-time stages of Annexure VIII", () => {
+    // Revised stages of the stage-to-stage table, category I.
+    expect(getScale("PT1")!.stages.slice(0, 9)).toEqual([
+      14800, 15140, 15480, 15820, 16160, 16500, 16840, 17180, 17550,
+    ])
+    expect(getScale("PT2")!.stages).toContain(16330)
+    expect(getScale("PT3")!.stages).toContain(14830)
   })
 
   it.each(Object.entries(officialScales))(

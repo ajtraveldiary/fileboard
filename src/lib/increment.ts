@@ -11,6 +11,8 @@
  * - At the maximum, stagnation increments follow at the rate of the last
  *   increment of the scale: at most five, four annual and the fifth two
  *   years after the fourth, and never above the master scale maximum.
+ *   Part-time contingent scales allow three: two annual, the third two
+ *   years after the second.
  * - Probation, tests and penalties can bar an increment. The engine flags
  *   them for the clerk to decide; it does not decide them.
  */
@@ -32,8 +34,6 @@ import {
   type PayRevision,
   type PayScale,
 } from "@/lib/pay-scales"
-
-export const maxStagnationIncrements = 5
 
 export type IncrementBar = "none" | "probation" | "test" | "penalty"
 
@@ -57,8 +57,10 @@ export interface IncrementInput {
 export interface IncrementResult {
   ok: true
   kind: "regular" | "stagnation"
-  /** 1 to 5 for a stagnation increment, otherwise null. */
+  /** 1 to 5 (1 to 3 part-time) for a stagnation increment, else null. */
   stagnationNumber: number | null
+  /** Stagnation increments the scale allows: 5, or 3 part-time. */
+  maxStagnation: number
   amount: number
   newPay: number
   /** The day the qualifying service is completed. */
@@ -125,12 +127,12 @@ function nextStep(
   pay: number,
   revision: PayRevision
 ): Step | IncrementError {
-  const { stages, code, max } = scale
+  const { stages, max, name } = scale
 
   if (pay < stages[0]) {
     return fail(
       "below-scale",
-      `${rs(pay)} is below the minimum of ${code} (${rs(stages[0])}).`
+      `${rs(pay)} is below the minimum of ${name} (${rs(stages[0])}).`
     )
   }
 
@@ -149,7 +151,7 @@ function nextStep(
     const above = stages.find((stage) => stage > pay)
     return fail(
       "not-a-stage",
-      `${rs(pay)} is not a stage of ${code}. The nearest stages are ${rs(below ?? stages[0])} and ${rs(above ?? max)}.`
+      `${rs(pay)} is not a stage of ${name}. The nearest stages are ${rs(below ?? stages[0])} and ${rs(above ?? max)}.`
     )
   }
 
@@ -159,21 +161,21 @@ function nextStep(
   if (above % rate !== 0) {
     return fail(
       "not-a-stage",
-      `${rs(pay)} is above the maximum of ${code} (${rs(max)}) but is not the maximum plus whole stagnation increments of ${rs(rate)}.`
+      `${rs(pay)} is above the maximum of ${name} (${rs(max)}) but is not the maximum plus whole stagnation increments of ${rs(rate)}.`
     )
   }
 
   const drawn = above / rate
-  if (drawn >= maxStagnationIncrements) {
+  if (drawn >= scale.maxStagnation) {
     return fail(
       "no-more-increments",
-      `All ${maxStagnationIncrements} stagnation increments of ${code} have been drawn.`
+      `All ${scale.maxStagnation} stagnation increments of ${scale.name} have been drawn.`
     )
   }
 
   const newPay = pay + rate
   const ceiling = payCeiling(revision)
-  if (newPay > ceiling) {
+  if (!scale.partTime && newPay > ceiling) {
     return fail(
       "no-more-increments",
       `A further increment would take pay above ${rs(ceiling)}, the maximum of the master scale.`
@@ -185,7 +187,7 @@ function nextStep(
     kind: "stagnation",
     stagnationNumber,
     newPay,
-    years: stagnationNumber === maxStagnationIncrements ? 2 : 1,
+    years: stagnationNumber === scale.maxStagnation ? 2 : 1,
   }
 }
 
@@ -227,11 +229,12 @@ export function calculateIncrement(
   const notes: string[] = []
   if (step.kind === "stagnation") {
     notes.push(
-      `This is the ${ordinals[step.stagnationNumber! - 1]} stagnation increment, at ${rs(step.newPay - input.presentPay)}, the last increment of ${scale.code}.`
+      `This is the ${ordinals[step.stagnationNumber! - 1]} stagnation increment, at ${rs(step.newPay - input.presentPay)}, the last increment of ${scale.name}.`
     )
     if (step.years === 2) {
+      const n = step.stagnationNumber!
       notes.push(
-        "The fifth stagnation increment falls due two years after the fourth."
+        `The ${ordinals[n - 1]} stagnation increment falls due two years after the ${ordinals[n - 2]}.`
       )
     }
   }
@@ -257,7 +260,7 @@ export function calculateIncrement(
     nextDueFrom = addYears(effectiveFrom, following.years)
     if (following.kind === "stagnation" && following.stagnationNumber === 1) {
       notes.push(
-        `The new pay is the maximum of ${scale.code}; the next increment will be a stagnation increment.`
+        `The new pay is the maximum of ${scale.name}; the next increment will be a stagnation increment.`
       )
     }
   } else {
@@ -268,6 +271,7 @@ export function calculateIncrement(
     ok: true,
     kind: step.kind,
     stagnationNumber: step.stagnationNumber,
+    maxStagnation: scale.maxStagnation,
     amount: step.newPay - input.presentPay,
     newPay: step.newPay,
     dueOn,
@@ -294,7 +298,7 @@ export function isValidPay(
   return (
     Number.isInteger(drawn) &&
     drawn > 0 &&
-    drawn <= maxStagnationIncrements &&
-    pay <= payCeiling(revision)
+    drawn <= scale.maxStagnation &&
+    (scale.partTime || pay <= payCeiling(revision))
   )
 }

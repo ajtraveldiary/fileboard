@@ -23,8 +23,10 @@ import {
 import {
   orderFileNumber,
   rowFigures,
+  type CountedFrom,
   type IncrementOrderForm,
   type IncrementRowForm,
+  type LeaveOnDue,
 } from "@/lib/increment-order"
 import { formatRupees, getScale } from "@/lib/pay-scales"
 
@@ -43,6 +45,14 @@ interface Wording {
   title: { male: string; female: string }
   stagnation: (n: number) => string
   postponed: (days: number) => string
+  /** The first increment after joining, promotion or re-fixation on `date`. */
+  countedFrom: Record<
+    Exclude<CountedFrom, "increment">,
+    (date: string) => string
+  >
+  leave: Record<Exclude<LeaveOnDue, "none">, string>
+  /** "Part-time Cat. I", under a part-time scale. */
+  partTime: (category: string) => string
   gaps: {
     office: string
     place: string
@@ -96,6 +106,17 @@ const wording: Record<DocumentLanguage, Wording> = {
     stagnation: (n) => `Stagnation increment No. ${n}`,
     postponed: (days) =>
       `Postponed by ${days} non-qualifying day${days === 1 ? "" : "s"}`,
+    countedFrom: {
+      joining: (date) => `First increment after joining service on ${date}`,
+      promotion: (date) => `First increment after promotion on ${date}`,
+      refixation: (date) =>
+        `First increment after re-fixation of pay on ${date} under Rule 28A, Part I KSR`,
+    },
+    leave: {
+      leave: "Falls due during leave; to be drawn in the leave salary",
+      lwa: "On leave without allowances; the increased pay to be drawn from the date of rejoining duty",
+    },
+    partTime: (category) => `Part-time Cat. ${category}`,
     gaps: {
       office: "office name",
       place: "place",
@@ -144,6 +165,17 @@ const wording: Record<DocumentLanguage, Wording> = {
     title: { male: "ശ്രീ.", female: "ശ്രീമതി." },
     stagnation: (n) => `${n}-ാം സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
     postponed: (days) => `യോഗ്യതയില്ലാത്ത ${days} ദിവസം കാരണം മാറ്റിവച്ചു`,
+    countedFrom: {
+      joining: (date) => `${date}-ൽ സർവീസിൽ പ്രവേശിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
+      promotion: (date) => `${date}-ലെ സ്ഥാനക്കയറ്റത്തിന് ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
+      refixation: (date) =>
+        `കെ.എസ്.ആർ. ഭാഗം I ചട്ടം 28A പ്രകാരം ${date}-ൽ ശമ്പളം പുനർനിർണ്ണയിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
+    },
+    leave: {
+      leave: "അവധിയിലായിരിക്കെ അർഹമാകുന്നത്; അവധി ശമ്പളത്തിൽ ലഭിക്കും",
+      lwa: "ശൂന്യവേതനാവധിയിൽ; വർദ്ധിച്ച ശമ്പളം ജോലിയിൽ പുനഃപ്രവേശിക്കുന്ന തീയതി മുതൽ ലഭിക്കും",
+    },
+    partTime: (category) => `പാർട്ട് ടൈം കാറ്റഗറി ${category}`,
     gaps: {
       office: "ഓഫീസിന്റെ പേര്",
       place: "സ്ഥലം",
@@ -176,17 +208,57 @@ function payOrGap(text: string | number | null, gap: string): Inline {
     : missing(gap)
 }
 
-/** Notes on the increment, shown in brackets under the employee's name. */
+/**
+ * Notes on the increment, shown in brackets under the employee's name. The
+ * worked-out ones (stagnation, postponement) are left out once the clerk
+ * changes the figures; the case ones (promotion, leave) always show.
+ */
 function remarks(row: IncrementRowForm, words: Wording): InlineText[] {
   const { calculation, overridden } = rowFigures(row)
-  if (!calculation?.ok || overridden) return []
   const lines: InlineText[] = []
-  if (calculation.kind === "stagnation" && calculation.stagnationNumber) {
-    lines.push([`(${words.stagnation(calculation.stagnationNumber)})`])
+  if (calculation?.ok && !overridden) {
+    if (calculation.kind === "stagnation" && calculation.stagnationNumber) {
+      lines.push([`(${words.stagnation(calculation.stagnationNumber)})`])
+    }
+    const days = Number(row.nonQualifyingDays.trim() || 0)
+    if (calculation.dateChanged && days > 0) {
+      lines.push([`(${words.postponed(days)})`])
+    }
   }
-  const days = Number(row.nonQualifyingDays.trim() || 0)
-  if (calculation.dateChanged && days > 0) {
-    lines.push([`(${words.postponed(days)})`])
+  if (row.countedFrom !== "increment" && isIsoDate(row.lastIncrementDate)) {
+    const date = formatDate(row.lastIncrementDate)
+    lines.push([`(${words.countedFrom[row.countedFrom](date)})`])
+  }
+  if (row.leave !== "none") lines.push([`(${words.leave[row.leave]})`])
+  return lines
+}
+
+/** The scale as printed: "11500-18940", and the part-time category. */
+function scaleCell(row: IncrementRowForm, words: Wording): InlineText[] {
+  const scale = getScale(row.scaleCode)
+  if (!scale) return [[missing(words.gaps.scale)]]
+  const lines: InlineText[] = [[`${scale.min}-${scale.max}`]]
+  if (scale.partTime) {
+    lines.push([`(${words.partTime(scale.category)})`])
+  }
+  return lines
+}
+
+/**
+ * The "Read" list: the order's own lines, then the orders that fixed the
+ * pay of promoted or re-fixed employees, each once.
+ */
+export function readList(form: IncrementOrderForm): string[] {
+  const lines: string[] = []
+  const add = (line: string) => {
+    const text = line.trim()
+    if (text && !lines.includes(text)) lines.push(text)
+  }
+  form.references.forEach(add)
+  for (const row of form.rows) {
+    if (row.countedFrom === "promotion" || row.countedFrom === "refixation") {
+      add(row.basisOrder)
+    }
   }
   return lines
 }
@@ -198,7 +270,6 @@ function employeeRow(
 ): InlineText[][] {
   const words = wording[language]
   const figures = rowFigures(row)
-  const scale = getScale(row.scaleCode)
   const title = row.gender ? `${words.title[row.gender]} ` : ""
 
   return [
@@ -209,7 +280,7 @@ function employeeRow(
       ["PEN: ", orMissing(row.pen, words.gaps.pen)],
       ...remarks(row, words),
     ],
-    [[scale ? `${scale.min}-${scale.max}` : missing(words.gaps.scale)]],
+    scaleCell(row, words),
     [[payOrGap(row.presentPay, words.gaps.pay)]],
     [[dateOrGap(figures.effectiveFrom, words.gaps.date)]],
     [[payOrGap(figures.newPay, words.gaps.pay)]],
@@ -278,7 +349,7 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
     }
   )
 
-  const references = form.references.map((line) => line.trim()).filter(Boolean)
+  const references = readList(form)
   if (references.length > 0) {
     blocks.push({
       type: "labelled",

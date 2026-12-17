@@ -55,11 +55,11 @@ import {
   toEmployeeForm,
   validateEmployee,
 } from "@/lib/employees"
-import { formatRupees, getScale, getScales } from "@/lib/pay-scales"
+import { formatRupees, getScale, getScales, scaleLabel } from "@/lib/pay-scales"
 
 const scaleItems = getScales().map((scale) => ({
   value: scale.code,
-  label: `${scale.code} · ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`,
+  label: scaleLabel(scale),
 }))
 
 const genderItems = genders.map((gender) => ({
@@ -243,7 +243,7 @@ const columns: RecordColumns<Employee> = [
       if (!scale) return <NotEntered />
       return (
         <div className="min-w-0">
-          <div>{scale.code}</div>
+          <div>{scale.name}</div>
           <div className="truncate text-xs text-muted-foreground tabular-nums">
             {formatRupees(scale.min)} – {formatRupees(scale.max)}
           </div>
@@ -439,7 +439,7 @@ function employeeDetails(employee: Employee): [string, ReactNode][] {
     [
       "Scale of pay",
       scale ? (
-        `${scale.code} · Rs ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`
+        `${scale.name} · Rs ${formatRupees(scale.min)} – ${formatRupees(scale.max)}`
       ) : (
         <NotEntered />
       ),
