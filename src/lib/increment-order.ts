@@ -623,6 +623,17 @@ export function duplicateIncrementOrder(
   }
 }
 
+/**
+ * The date a row's increment falls due when that is after the month of the
+ * order (`orderDate`), or "" when it is due by then or not known. Such an
+ * employee is usually left out of the order, as after a duplicate.
+ */
+export function notDueUntil(row: IncrementRowForm, orderDate: string) {
+  const { effectiveFrom } = rowFigures(row)
+  if (!effectiveFrom || !isIsoDate(orderDate)) return ""
+  return effectiveFrom > lastOfMonth(orderDate) ? effectiveFrom : ""
+}
+
 /** "Due by" for the picker: next increment drawn by the end of `date`'s month. */
 export function isDueBy(employee: Employee, date: string) {
   const next = nextIncrement(employee)

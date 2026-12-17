@@ -1,17 +1,53 @@
+import { lazy } from "react"
 import { createBrowserRouter } from "react-router"
 
 import { AppLayout, type RouteHandle } from "@/components/app-layout"
-import { DocumentPage } from "@/components/pages/document-page"
-import { EmployeesPage } from "@/components/pages/employees-page"
 import { HomePage } from "@/components/pages/home-page"
-import { NotFoundPage } from "@/components/pages/not-found-page"
-import { OfficeProfilePage } from "@/components/pages/office-profile-page"
-import { PayCalculatorPage } from "@/components/pages/pay-calculator-page"
-import { PrintCheckPage } from "@/components/pages/print-check-page"
 import { RouteError } from "@/components/pages/route-error"
-import { SavedDocumentsPage } from "@/components/pages/saved-documents-page"
-import { SettingsPage } from "@/components/pages/settings-page"
 import { getDocumentType } from "@/lib/document-types"
+
+// The home page ships with the app. Every other page downloads the first
+// time it is opened, so the first visit loads only what the home page needs.
+const DocumentPage = lazy(() =>
+  import("@/components/pages/document-page").then((m) => ({
+    default: m.DocumentPage,
+  }))
+)
+const EmployeesPage = lazy(() =>
+  import("@/components/pages/employees-page").then((m) => ({
+    default: m.EmployeesPage,
+  }))
+)
+const NotFoundPage = lazy(() =>
+  import("@/components/pages/not-found-page").then((m) => ({
+    default: m.NotFoundPage,
+  }))
+)
+const OfficeProfilePage = lazy(() =>
+  import("@/components/pages/office-profile-page").then((m) => ({
+    default: m.OfficeProfilePage,
+  }))
+)
+const PayCalculatorPage = lazy(() =>
+  import("@/components/pages/pay-calculator-page").then((m) => ({
+    default: m.PayCalculatorPage,
+  }))
+)
+const PrintCheckPage = lazy(() =>
+  import("@/components/pages/print-check-page").then((m) => ({
+    default: m.PrintCheckPage,
+  }))
+)
+const SavedDocumentsPage = lazy(() =>
+  import("@/components/pages/saved-documents-page").then((m) => ({
+    default: m.SavedDocumentsPage,
+  }))
+)
+const SettingsPage = lazy(() =>
+  import("@/components/pages/settings-page").then((m) => ({
+    default: m.SettingsPage,
+  }))
+)
 
 export const router = createBrowserRouter([
   {

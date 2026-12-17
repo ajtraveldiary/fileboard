@@ -9,6 +9,7 @@ import {
   emptyRow,
   employeeUpdate,
   isDueBy,
+  notDueUntil,
   newIncrementOrder,
   orderFileNumber,
   pickedOffice,
@@ -527,5 +528,21 @@ describe("duplicateIncrementOrder", () => {
       "2027-06-05"
     ).rows
     expect(first.presentPay).toBe(String(rowFigures(original.rows[0]).newPay))
+  })
+})
+
+describe("notDueUntil", () => {
+  // The row's increment falls due on 01.06.2026.
+  it("gives the due date when it is after the order's month", () => {
+    expect(notDueUntil(row(), "2026-05-20")).toBe("2026-06-01")
+  })
+
+  it("is empty when the increment is due in or before the order's month", () => {
+    expect(notDueUntil(row(), "2026-06-01")).toBe("")
+    expect(notDueUntil(row(), "2026-07-15")).toBe("")
+  })
+
+  it("is empty when the figures are not known yet", () => {
+    expect(notDueUntil(row({ presentPay: "" }), "2026-05-20")).toBe("")
   })
 })

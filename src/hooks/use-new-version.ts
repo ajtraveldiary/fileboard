@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useRegisterSW } from "virtual:pwa-register/react"
 
 import { isNewVersionDeployed } from "@/lib/app-version"
 
@@ -6,12 +7,26 @@ import { isNewVersionDeployed } from "@/lib/app-version"
 const checkEveryMs = 5 * 60 * 1000
 
 /**
- * True once a newer version of the app has been deployed than this tab runs.
- * Checks when the clerk comes back to the tab and every few minutes while it
- * is in view. Off in development, where Vite reloads changes itself.
+ * Whether a newer version of the app has been deployed than this tab runs,
+ * and how to switch to it. Checks when the clerk comes back to the tab and
+ * every few minutes while it is in view. Off in development, where Vite
+ * reloads changes itself.
+ *
+ * The service worker keeps the app's files on the device. When it runs, it
+ * finds the new version and downloads it before the notice shows. Where it
+ * does not run (not installed yet, or the browser blocks it), the deployed
+ * page is compared with this one instead.
  */
 export function useNewVersion(enabled = import.meta.env.PROD) {
-  const [available, setAvailable] = useState(false)
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration>()
+  const [deployed, setDeployed] = useState(false)
+  const {
+    needRefresh: [workerReady],
+    updateServiceWorker,
+  } = useRegisterSW({
+    onRegisteredSW: (_url, registered) => setRegistration(registered),
+  })
+  const available = workerReady || deployed
 
   useEffect(() => {
     if (!enabled || available) return
@@ -21,9 +36,13 @@ export function useNewVersion(enabled = import.meta.env.PROD) {
     async function check() {
       if (checking || document.visibilityState !== "visible") return
       checking = true
-      const deployed = await isNewVersionDeployed()
+      if (registration?.active) {
+        // Offline the check fails; the next one tries again.
+        await registration.update().catch(() => undefined)
+      } else if ((await isNewVersionDeployed()) && !stopped) {
+        setDeployed(true)
+      }
       checking = false
-      if (deployed && !stopped) setAvailable(true)
     }
 
     const timer = window.setInterval(check, checkEveryMs)
@@ -35,7 +54,12 @@ export function useNewVersion(enabled = import.meta.env.PROD) {
       document.removeEventListener("visibilitychange", check)
       window.removeEventListener("focus", check)
     }
-  }, [enabled, available])
+  }, [enabled, available, registration])
 
-  return available
+  function reload() {
+    if (workerReady) void updateServiceWorker()
+    else window.location.reload()
+  }
+
+  return { available, reload }
 }

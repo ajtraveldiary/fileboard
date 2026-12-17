@@ -11,8 +11,10 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  Footer,
   HighlightColor,
   Packer,
+  PageNumber,
   Paragraph,
   Table,
   TableCell,
@@ -288,6 +290,26 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
   }
 }
 
+/**
+ * Page numbers at the foot of every page but the first, "2 / 3", as in the
+ * PDF. A one-page order has none.
+ */
+function pageNumberFooter() {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new TextRun({
+            size: cellSize,
+            children: [PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES],
+          }),
+        ],
+      }),
+    ],
+  })
+}
+
 /** The document as a Word file. */
 export function docToDocx(model: DocModel, title = "") {
   return new Document({
@@ -323,6 +345,7 @@ export function docToDocx(model: DocModel, title = "") {
     sections: [
       {
         properties: {
+          titlePage: true,
           page: {
             size: { width: mm(210), height: mm(297) },
             margin: {
@@ -330,8 +353,13 @@ export function docToDocx(model: DocModel, title = "") {
               right: mm(margin.right),
               bottom: mm(margin.bottom),
               left: mm(margin.left),
+              footer: mm(10),
             },
           },
+        },
+        footers: {
+          default: pageNumberFooter(),
+          first: new Footer({ children: [new Paragraph({ children: [] })] }),
         },
         children: model.blocks.flatMap(blockToDocx),
       },

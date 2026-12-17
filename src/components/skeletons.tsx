@@ -176,3 +176,24 @@ export function DocumentListSkeleton({ rows = 3 }: { rows?: number }) {
     </LoadingRegion>
   )
 }
+
+/** Any page while its code downloads: a page title, description and frame. */
+export function PageSkeleton() {
+  return (
+    <LoadingRegion label="Loading page" className="mx-auto max-w-5xl">
+      <div className="mb-6 space-y-2">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <Frame spacing="sm" className="w-full">
+        <FrameHeaderSkeleton />
+        {repeat(3).map((index) => (
+          <FramePanel key={index} className="space-y-2">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-3.5 w-2/3" />
+          </FramePanel>
+        ))}
+      </Frame>
+    </LoadingRegion>
+  )
+}

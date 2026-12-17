@@ -12,7 +12,7 @@ import { useNewVersion } from "@/hooks/use-new-version"
 
 /** Asks the clerk to reload when a newer version of the app is deployed. */
 export function UpdateNotice() {
-  const available = useNewVersion()
+  const { available, reload } = useNewVersion()
   const [dismissed, setDismissed] = useState(false)
   if (!available || dismissed) return null
 
@@ -29,7 +29,7 @@ export function UpdateNotice() {
           <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
             Later
           </Button>
-          <Button size="sm" onClick={() => window.location.reload()}>
+          <Button size="sm" onClick={reload}>
             Reload
           </Button>
         </AlertAction>

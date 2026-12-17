@@ -212,6 +212,21 @@
 @page {
   size: A4;
   margin: 20mm 20mm 20mm 30mm;
+
+  /* Page numbers, "2 / 3", in the bottom margin from the second page on, as
+     in the Word file. Browsers without page margin boxes leave them out. */
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-family: var(--font-doc);
+    font-size: 10pt;
+    vertical-align: middle;
+  }
+}
+
+@page :first {
+  @bottom-center {
+    content: none;
+  }
 }
 
 @media print {

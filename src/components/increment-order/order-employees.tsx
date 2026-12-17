@@ -32,6 +32,7 @@ import { formatDate } from "@/lib/dates"
 import type { DocumentLanguage, Employee } from "@/lib/db"
 import {
   emptyRow,
+  notDueUntil,
   rowFigures,
   rowFromEmployee,
   validateRow,
@@ -46,6 +47,8 @@ interface GridRow {
   row: IncrementRowForm
   figures: RowFigures
   errors: RowErrors
+  /** Date the increment falls due, when after the order's month. */
+  notDue: string
 }
 
 type Columns = ColumnDef<DataGridFeatures, GridRow>[]
@@ -159,15 +162,25 @@ function columns(
       id: "status",
       header: "Status",
       cell: ({ row }) => {
-        const { errors, figures } = row.original
+        const { errors, figures, notDue } = row.original
         const problems = Object.values(errors)
+        const due = notDue && (
+          <p className={muted}>Not due until {formatDate(notDue)}</p>
+        )
         if (problems.length === 0) {
           return (
-            <div className="flex flex-wrap gap-1">
-              <Badge variant="success-light">Ready</Badge>
-              {figures.overridden && (
-                <Badge variant="warning-light">Changed</Badge>
-              )}
+            <div className="grid gap-1">
+              <div className="flex flex-wrap gap-1">
+                {notDue ? (
+                  <Badge variant="info-light">Not due</Badge>
+                ) : (
+                  <Badge variant="success-light">Ready</Badge>
+                )}
+                {figures.overridden && (
+                  <Badge variant="warning-light">Changed</Badge>
+                )}
+              </div>
+              {due}
             </div>
           )
         }
@@ -245,8 +258,9 @@ export function OrderEmployees({
         row,
         figures: rowFigures(row),
         errors: validateRow(row, language, rows),
+        notDue: notDueUntil(row, orderDate),
       })),
-    [rows, language]
+    [rows, language, orderDate]
   )
 
   const tableColumns = useMemo(

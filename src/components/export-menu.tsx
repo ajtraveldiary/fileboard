@@ -77,13 +77,14 @@ export function ExportMenu({
           {building ? "Making Word file…" : "Download"}
           <ChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuItem onClick={() => choose("pdf")} className="gap-2.5">
             <FileType type="pdf" size="xs" aria-hidden="true" />
             <div className="flex flex-col">
               <span>PDF</span>
               <span className="text-xs text-muted-foreground">
-                Print, or Save as PDF
+                Print, or Save as PDF. In the print box, untick “Headers and
+                footers”.
               </span>
             </div>
           </DropdownMenuItem>

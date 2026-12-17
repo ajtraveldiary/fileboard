@@ -108,6 +108,23 @@ describe("the Word file", () => {
   })
 })
 
+describe("page numbers in the Word file", () => {
+  it("numbers every page but the first, as 2 / 3", async () => {
+    const buffer = await Packer.toBuffer(docToDocx(model))
+    const files = unzipSync(new Uint8Array(buffer))
+    const xml = strFromU8(files["word/document.xml"])
+    expect(xml).toContain("<w:titlePg/>")
+    expect(xml).toMatch(/<w:footerReference w:type="first"/)
+    expect(xml).toMatch(/<w:footerReference w:type="default"/)
+    const footers = Object.keys(files)
+      .filter((name) => /^word\/footer\d+\.xml$/.test(name))
+      .map((name) => strFromU8(files[name]))
+    const numbered = footers.find((footer) => footer.includes("PAGE"))
+    expect(numbered).toContain("NUMPAGES")
+    expect(numbered).toContain(" / ")
+  })
+})
+
 describe("export file names", () => {
   it("drops characters Windows does not allow", () => {
     expect(exportFileName("Annual increment order", "A1-1234/2026/DMO")).toBe(

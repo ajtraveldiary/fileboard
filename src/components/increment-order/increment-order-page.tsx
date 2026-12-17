@@ -35,6 +35,7 @@ import { exportFileName } from "@/lib/export-document"
 import {
   countErrors,
   duplicateIncrementOrder,
+  notDueUntil,
   incrementOrderType,
   newIncrementOrder,
   orderFileNumber,
@@ -43,6 +44,7 @@ import {
   toIncrementOrderForm,
   validateOrder,
   type IncrementOrderForm,
+  type IncrementRowForm,
 } from "@/lib/increment-order"
 import { incrementOrderDocument } from "@/lib/increment-order-document"
 import { getOfficeProfile } from "@/lib/office-profile"
@@ -65,6 +67,15 @@ function savedNotice(updatedEmployees: number) {
 function orderExportName(form: IncrementOrderForm) {
   const number = form.fileNo.trim() ? orderFileNumber(form) : ""
   return exportFileName("Annual increment order", number)
+}
+
+/** "Anitha K. R. is" / "3 employees are". */
+function notDueText(rows: IncrementRowForm[]) {
+  if (rows.length === 1) {
+    const { name, pen } = rows[0]
+    return `${name.en || name.ml || pen || "1 employee"} is`
+  }
+  return `${rows.length} employees are`
 }
 
 function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
@@ -128,12 +139,15 @@ function OrderEditor({
   const problems = countErrors(errors)
   const dirty = JSON.stringify(form) !== savedJson
   const model = incrementOrderDocument(form)
+  const notDue = form.rows.filter((row) => notDueUntil(row, form.orderDate))
 
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty &&
       !leaving.current &&
-      currentLocation.pathname !== nextLocation.pathname
+      // A copy and a new order share a path, so the query counts too.
+      (currentLocation.pathname !== nextLocation.pathname ||
+        currentLocation.search !== nextLocation.search)
   )
 
   const set = useCallback(
@@ -252,7 +266,10 @@ function OrderEditor({
               <AlertDescription>
                 The file number is cleared and the date is today. Each employee
                 is moved on to the next increment: last time&apos;s new pay is
-                now the present pay. Remove anyone who is not due, then save.
+                now the present pay.{" "}
+                {notDue.length > 0
+                  ? `${notDueText(notDue)} not due this month (marked “Not due”); remove ${notDue.length === 1 ? "that employee" : "them"} if they should not be in this order, then save.`
+                  : "Everyone is due by this month. Check, then save."}
               </AlertDescription>
             </Alert>
           )}

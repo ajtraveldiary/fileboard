@@ -1,8 +1,9 @@
-import { Fragment } from "react"
+import { Fragment, Suspense } from "react"
 import { Link, Outlet, useMatches } from "react-router"
 import type { Params, UIMatch } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { PageSkeleton } from "@/components/skeletons"
 import { ThemeMenu } from "@/components/theme-menu"
 import { UpdateNotice } from "@/components/update-notice"
 import {
@@ -79,7 +80,9 @@ export function AppLayout() {
             </div>
           </header>
           <div className="flex-1 p-6 print:p-0">
-            <Outlet />
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
           </div>
         </SidebarInset>
       </SidebarProvider>
