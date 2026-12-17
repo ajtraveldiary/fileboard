@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyDescription,
@@ -227,8 +228,10 @@ export function PickEmployeesDialog({
         {employees.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Users />
+              <EmptyMedia>
+                <IconTile variant="frame" size="lg" aria-hidden="true">
+                  <Users />
+                </IconTile>
               </EmptyMedia>
               <EmptyTitle>No saved employees</EmptyTitle>
               <EmptyDescription>

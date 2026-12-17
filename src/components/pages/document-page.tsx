@@ -5,6 +5,7 @@ import { IncrementOrderPage } from "@/components/increment-order/increment-order
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { PageHeader } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyContent,
@@ -28,8 +29,10 @@ export function DocumentPage() {
       <PageHeader title={type.title} description={type.description} />
       <Empty className="border">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Hammer />
+          <EmptyMedia>
+            <IconTile variant="frame" size="lg" aria-hidden="true">
+              <Hammer />
+            </IconTile>
           </EmptyMedia>
           <EmptyTitle>This form is being built</EmptyTitle>
           <EmptyDescription>

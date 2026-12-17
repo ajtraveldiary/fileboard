@@ -11,6 +11,8 @@ import {
   FramePanel,
   FrameTitle,
 } from "@/components/reui/frame"
+import { FileType } from "@/components/reui/file-type"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyDescription,
@@ -41,8 +43,10 @@ export function SavedDocumentsPage() {
       ) : documents.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Archive />
+            <EmptyMedia>
+              <IconTile variant="frame" size="lg" aria-hidden="true">
+                <Archive />
+              </IconTile>
             </EmptyMedia>
             <EmptyTitle>No saved documents yet</EmptyTitle>
             <EmptyDescription>
@@ -63,14 +67,17 @@ export function SavedDocumentsPage() {
             <FramePanel key={document.id} className="p-0">
               <Link
                 to={`/documents/${document.type}/${document.id}`}
-                className="block space-y-1 rounded-[inherit] p-4 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="flex items-center gap-3 rounded-[inherit] p-4 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <FrameTitle>{document.title}</FrameTitle>
-                <FrameDescription>
-                  {getDocumentType(document.type)?.title ?? document.type} ·{" "}
-                  {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
-                  {dateFormat.format(document.updatedAt)}
-                </FrameDescription>
+                <FileType type="document" aria-hidden="true" />
+                <div className="min-w-0 space-y-1">
+                  <FrameTitle>{document.title}</FrameTitle>
+                  <FrameDescription>
+                    {getDocumentType(document.type)?.title ?? document.type} ·{" "}
+                    {document.language === "ml" ? "Malayalam" : "English"} ·{" "}
+                    {dateFormat.format(document.updatedAt)}
+                  </FrameDescription>
+                </div>
               </Link>
             </FramePanel>
           ))}

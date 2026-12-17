@@ -2,6 +2,7 @@ import { TriangleAlert } from "lucide-react"
 import { isRouteErrorResponse, useRouteError } from "react-router"
 
 import { Button } from "@/components/ui/button"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyContent,
@@ -24,8 +25,10 @@ export function RouteError() {
     <div className="flex min-h-svh items-center justify-center p-6">
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <TriangleAlert />
+          <EmptyMedia>
+            <IconTile variant="frame" size="lg" aria-hidden="true">
+              <TriangleAlert />
+            </IconTile>
           </EmptyMedia>
           <EmptyTitle>Something went wrong</EmptyTitle>
           <EmptyDescription>{describeError(error)}</EmptyDescription>

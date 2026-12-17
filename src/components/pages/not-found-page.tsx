@@ -2,6 +2,7 @@ import { FileQuestion } from "lucide-react"
 import { Link } from "react-router"
 
 import { buttonVariants } from "@/components/ui/button"
+import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyContent,
@@ -15,8 +16,10 @@ export function NotFoundPage() {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileQuestion />
+        <EmptyMedia>
+          <IconTile variant="frame" size="lg" aria-hidden="true">
+            <FileQuestion />
+          </IconTile>
         </EmptyMedia>
         <EmptyTitle>Page not found</EmptyTitle>
         <EmptyDescription>
