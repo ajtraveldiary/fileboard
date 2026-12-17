@@ -20,6 +20,7 @@ import {
   createContext,
   use,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
@@ -69,6 +70,9 @@ import { Label } from "@/components/ui/label"
 import {
   Popover,
   PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
@@ -699,13 +703,34 @@ function BilingualValue({ text }: { text: BilingualText }) {
   )
 }
 
-function DetailsDialog({
+/** A position the popup is placed against, in place of an element. */
+interface VirtualElement {
+  getBoundingClientRect: () => DOMRect
+}
+
+/**
+ * The spot a row was clicked: the row's top and bottom edges at the click's
+ * x. Read live, so the popup follows the row while the page scrolls.
+ */
+function clickAnchor(row: Element, clientX: number): VirtualElement {
+  const offsetX = clientX - row.getBoundingClientRect().left
+  return {
+    getBoundingClientRect: () => {
+      const rect = row.getBoundingClientRect()
+      return new DOMRect(rect.left + offsetX, rect.top, 0, rect.height)
+    },
+  }
+}
+
+function DetailsPopover({
   employee,
+  anchor,
   open,
   onOpenChange,
   onEdit,
 }: {
   employee?: Employee
+  anchor?: VirtualElement
   open: boolean
   onOpenChange: (open: boolean) => void
   onEdit: (employee: Employee) => void
@@ -736,15 +761,15 @@ function DetailsDialog({
     : []
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{employee && displayText(employee.name)}</DialogTitle>
-          <DialogDescription>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverContent anchor={anchor} align="start" className="w-96 gap-3 p-4">
+        <PopoverHeader>
+          <PopoverTitle>{employee && displayText(employee.name)}</PopoverTitle>
+          <PopoverDescription>
             {employee && displayText(employee.designation)}
-          </DialogDescription>
-        </DialogHeader>
-        <dl className="grid gap-2.5">
+          </PopoverDescription>
+        </PopoverHeader>
+        <dl className="grid gap-2">
           {details.map(([label, value]) => (
             <div key={label} className="grid grid-cols-[7rem_1fr] gap-2">
               <dt className="text-muted-foreground">{label}</dt>
@@ -752,9 +777,16 @@ function DetailsDialog({
             </div>
           ))}
         </dl>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+        <div className="flex justify-end gap-2">
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+          >
+            Close
+          </Button>
+          <Button
+            size="sm"
             onClick={() => {
               if (!employee) return
               onOpenChange(false)
@@ -764,9 +796,9 @@ function DetailsDialog({
             <Pencil />
             Edit
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -810,7 +842,7 @@ function DeleteDialog({
 // ---------------------------------------------------------------------------
 // The page.
 
-/** Closing keeps `value`, so a dialog keeps its text while it fades out. */
+/** Closing keeps `value`, so a popup keeps its text while it fades out. */
 interface DialogState<T> {
   open: boolean
   value?: T
@@ -827,9 +859,12 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
     pageSize: 25,
   })
   const [editing, setEditing] = useState<EditState | null>(null)
-  const [details, setDetails] = useState<DialogState<Employee>>({
-    open: false,
-  })
+  const [details, setDetails] = useState<
+    DialogState<Employee> & { anchor?: VirtualElement }
+  >({ open: false })
+  // The row and spot of the last click, read by onRowClick, which gets
+  // only the row's data.
+  const clicked = useRef<VirtualElement | undefined>(undefined)
   const [deleting, setDeleting] = useState<DialogState<Employee>>({
     open: false,
   })
@@ -939,7 +974,11 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
         recordCount={rows.length}
         onRowClick={(row) => {
           if (row.employee && editing?.id !== row.id) {
-            setDetails({ open: true, value: row.employee })
+            setDetails({
+              open: true,
+              value: row.employee,
+              anchor: clicked.current,
+            })
           }
         }}
         getRowStatus={(row) =>
@@ -952,7 +991,13 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
         emptyMessage="No employee matches the search or filters."
         tableLayout={{ headerBackground: true, rowsPinnable: true }}
       >
-        <Card className="w-full gap-0 py-0">
+        <Card
+          className="w-full gap-0 py-0"
+          onClickCapture={(event) => {
+            const row = (event.target as Element).closest("tbody tr")
+            clicked.current = row ? clickAnchor(row, event.clientX) : undefined
+          }}
+        >
           <CardHeader className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <InputGroup className="w-64">
@@ -1036,8 +1081,9 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
         </Card>
       </DataGrid>
 
-      <DetailsDialog
+      <DetailsPopover
         employee={details.value}
+        anchor={details.anchor}
         open={details.open}
         onOpenChange={(open) => setDetails((state) => ({ ...state, open }))}
         onEdit={api.edit}
