@@ -5,6 +5,7 @@ import { DocumentPage } from "@/components/pages/document-page"
 import { HomePage } from "@/components/pages/home-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { OfficeProfilePage } from "@/components/pages/office-profile-page"
+import { PayCalculatorPage } from "@/components/pages/pay-calculator-page"
 import { PrintCheckPage } from "@/components/pages/print-check-page"
 import { RouteError } from "@/components/pages/route-error"
 import { SavedDocumentsPage } from "@/components/pages/saved-documents-page"
@@ -31,6 +32,11 @@ export const router = createBrowserRouter([
         path: "office",
         element: <OfficeProfilePage />,
         handle: { crumb: "Office profile" } satisfies RouteHandle,
+      },
+      {
+        path: "pay-calculator",
+        element: <PayCalculatorPage />,
+        handle: { crumb: "Pay calculator" } satisfies RouteHandle,
       },
       {
         path: "saved",

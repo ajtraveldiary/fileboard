@@ -1,6 +1,7 @@
 import {
   Archive,
   Building2,
+  Calculator,
   FileStack,
   LayoutGrid,
   Settings,
@@ -76,6 +77,11 @@ export function AppSidebar() {
               <NavItem to="/" label="Documents" icon={LayoutGrid} />
               <NavItem to="/saved" label="Saved documents" icon={Archive} />
               <NavItem to="/office" label="Office profile" icon={Building2} />
+              <NavItem
+                to="/pay-calculator"
+                label="Pay calculator"
+                icon={Calculator}
+              />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
