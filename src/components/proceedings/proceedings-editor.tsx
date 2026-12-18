@@ -87,6 +87,12 @@ export interface ProceedingsEditorProps<
   ) => Form
   toText: (form: Form) => DocModel
   fileName: (form: Form) => string
+  /**
+   * The form after a change, with what follows from it filled in (e.g. a
+   * subject written from the employees). Pass a function that stays the
+   * same from render to render.
+   */
+  follow?: (previous: Form, next: Form) => Form
   /** Alerts of this proceeding, above the form (e.g. what a copy changed). */
   notes?: (form: Form) => ReactNode
   /** The proceeding's own sections, after the Order section. */
@@ -237,6 +243,7 @@ export function ProceedingsEditor<
   switchLanguage,
   toText,
   fileName,
+  follow,
   notes,
   children,
 }: ProceedingsEditorProps<Form, Errors>) {
@@ -293,14 +300,20 @@ export function ProceedingsEditor<
         currentLocation.search !== nextLocation.search)
   )
 
-  const patch = useCallback((changes: Partial<Form>) => {
-    setForm((current) => ({ ...current, ...changes }))
-    setNotice(undefined)
-  }, [])
-  const patchDetails = useCallback((changes: Partial<ProceedingsForm>) => {
-    setForm((current) => ({ ...current, ...changes }))
-    setNotice(undefined)
-  }, [])
+  const patch = useCallback(
+    (changes: Partial<Form>) => {
+      setForm((current) => {
+        const next = { ...current, ...changes }
+        return follow ? follow(current, next) : next
+      })
+      setNotice(undefined)
+    },
+    [follow]
+  )
+  const patchDetails = useCallback(
+    (changes: Partial<ProceedingsForm>) => patch(changes as Partial<Form>),
+    [patch]
+  )
 
   function changeLanguage(language: DocumentLanguage) {
     setForm((current) => switchLanguage(current, profile, language))

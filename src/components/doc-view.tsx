@@ -58,7 +58,7 @@ function Block({ block }: { block: DocBlock }) {
     case "labelled":
       return (
         <div style={style} className="flex">
-          <span className="w-[18mm] shrink-0">{block.label}</span>
+          <span className="w-[22mm] shrink-0 font-bold">{block.label}</span>
           {block.items.length === 1 ? (
             <p>
               <Text content={block.items[0]} />
@@ -80,7 +80,10 @@ function Block({ block }: { block: DocBlock }) {
 
     case "split-line":
       return (
-        <div style={style} className="flex justify-between gap-6">
+        <div
+          style={style}
+          className="flex justify-between gap-6 border-y border-paper-foreground/40 py-1 font-bold"
+        >
           <p>
             <Text content={block.left} />
           </p>
@@ -146,7 +149,7 @@ function Block({ block }: { block: DocBlock }) {
       return (
         <div
           style={style}
-          className="ml-auto w-[45%] break-inside-avoid text-center"
+          className="ml-auto w-[45%] break-inside-avoid text-right"
         >
           {block.lines.map((line, index) => (
             <p key={index}>
@@ -159,7 +162,7 @@ function Block({ block }: { block: DocBlock }) {
     case "list":
       return (
         <div style={style} className="break-inside-avoid">
-          <p>{block.title}</p>
+          <p className="font-bold">{block.title}</p>
           <ol className="pl-[12mm]">
             {block.items.map((item, index) => (
               <li key={index} className="flex">

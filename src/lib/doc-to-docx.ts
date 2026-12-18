@@ -22,6 +22,7 @@ import {
   TableRow,
   TabStopType,
   TextRun,
+  VerticalAlignTable,
   WidthType,
   type IParagraphOptions,
   type ParagraphChild,
@@ -117,6 +118,9 @@ function hanging(
 
 const thinLine = { style: BorderStyle.SINGLE, size: 4, color: "000000" }
 
+/** The rules above and below "No. … / Date …", grey as in the preview. */
+const rule = { style: BorderStyle.SINGLE, size: 4, color: "999999", space: 2 }
+
 function table(block: Extract<DocBlock, { type: "table" }>) {
   const given = block.columns.map((column) => column.width ?? 0)
   const unset = block.columns.length - given.filter(Boolean).length
@@ -133,6 +137,7 @@ function table(block: Extract<DocBlock, { type: "table" }>) {
   ) =>
     new TableCell({
       width: { size: widths[index], type: WidthType.DXA },
+      verticalAlign: VerticalAlignTable.CENTER,
       margins: { top: 20, bottom: 20, left: mm(1), right: mm(1) },
       children: (lines.length ? lines : [[]]).map(
         (line) =>
@@ -208,10 +213,11 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
       ]
 
     case "labelled": {
-      const label = mm(18)
+      const label = mm(22)
+      const title = new TextRun({ text: block.label, bold: true })
       if (block.items.length === 1) {
         return [
-          hanging([new TextRun(block.label)], runs(block.items[0]), label, {
+          hanging([title], runs(block.items[0]), label, {
             spacing,
           }),
         ]
@@ -227,7 +233,8 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
               { type: TabStopType.LEFT, position: number },
             ],
             children: [
-              new TextRun(index === 0 ? `${block.label}\t` : "\t"),
+              ...(index === 0 ? [title] : []),
+              new TextRun("\t"),
               new TextRun(`${index + 1}.\t`),
               ...runs(item),
             ],
@@ -239,11 +246,12 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
       return [
         new Paragraph({
           spacing,
+          border: { top: rule, bottom: rule },
           tabStops: [{ type: TabStopType.RIGHT, position: textWidth }],
           children: [
-            ...runs(block.left),
+            ...runs(block.left, { bold: true }),
             new TextRun({ text: "\t" }),
-            ...runs(block.right),
+            ...runs(block.right, { bold: true }),
           ],
         }),
       ]
@@ -259,7 +267,7 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
       return block.lines.map(
         (line, index) =>
           new Paragraph({
-            alignment: AlignmentType.CENTER,
+            alignment: AlignmentType.RIGHT,
             spacing: index === 0 ? spacing : undefined,
             indent: { left: Math.round(textWidth * 0.55) },
             keepLines: true,
@@ -274,7 +282,7 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
         new Paragraph({
           spacing,
           keepNext: true,
-          children: [new TextRun(block.title)],
+          children: [new TextRun({ text: block.title, bold: true })],
         }),
         ...block.items.map(
           (item, index) =>

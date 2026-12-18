@@ -5,8 +5,9 @@ import { saveEmployee } from "@/lib/employees"
 import {
   caseNotes,
   countErrors,
-  defaultSubject,
   duplicateIncrementOrder,
+  followSubject,
+  incrementSubject,
   employeeUpdate,
   emptyRow,
   isAdditional,
@@ -106,6 +107,80 @@ function order(
   }
 }
 
+/** The subject of an order with no employees, from an office with no code. */
+const blankSubjectMl =
+  "എസ്റ്റാബ്ലിഷ്മെന്റ് - വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവ് പുറപ്പെടുവിക്കുന്നത് - സംബന്ധിച്ച്."
+
+describe("the subject", () => {
+  const chc = (overrides: Partial<IncrementOrderForm> = {}) =>
+    order({
+      office: {
+        ...order().office,
+        fileNumberPattern: "CHCP/{no}/{year}-A",
+      },
+      ...overrides,
+    })
+
+  it("is written as issued, with the office code and the employee", () => {
+    expect(incrementSubject(chc())).toBe(
+      "CHCP – Establishment – Anitha K. R., Junior Health Inspector Gr. I – Sanctioning of Annual Increment – Orders Issued – Reg."
+    )
+    const ml = chc({
+      language: "ml",
+      rows: [
+        row({
+          name: { en: "", ml: "അനിത കെ. ആർ." },
+          designation: { en: "", ml: "ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ" },
+        }),
+      ],
+    })
+    expect(incrementSubject(ml)).toBe(
+      "സി.എച്ച്.സി.പി - എസ്റ്റാബ്ലിഷ്മെന്റ് - അനിത കെ. ആർ., ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ - വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവ് പുറപ്പെടുവിക്കുന്നത് - സംബന്ധിച്ച്."
+    )
+  })
+
+  it("names two employees, or the first and how many others", () => {
+    const two = chc({ rows: [row(), row({ name: { en: "Biju", ml: "" } })] })
+    expect(incrementSubject(two)).toContain(
+      "Anitha K. R., Junior Health Inspector Gr. I and Biju, Junior Health Inspector Gr. I"
+    )
+    const four = chc({ rows: [row(), row(), row(), row()] })
+    expect(incrementSubject(four)).toContain(
+      "– Anitha K. R., Junior Health Inspector Gr. I and 3 others –"
+    )
+  })
+
+  it("leaves out the code when the file number starts with the number", () => {
+    expect(incrementSubject(order())).toMatch(/^Establishment – Anitha/)
+  })
+
+  it("takes the code from a file number typed in whole", () => {
+    const typed = order({
+      office: { ...order().office, fileNumberPattern: "" },
+      fileNo: "CHCP/123/2026-A",
+    })
+    expect(incrementSubject(typed)).toMatch(/^CHCP – Establishment – /)
+    const numbered = { ...typed, fileNo: "A1-1234/2026/DMO" }
+    expect(incrementSubject(numbered)).toMatch(/^Establishment – /)
+  })
+
+  it("follows the employees until the clerk writes their own", () => {
+    const form = { ...chc(), rows: [] }
+    const auto = { ...form, subject: incrementSubject(form) }
+    const added = followSubject(auto, { ...auto, rows: [row()] })
+    expect(added.subject).toContain("Anitha K. R.")
+
+    const own = { ...auto, subject: "Own subject" }
+    expect(followSubject(own, { ...own, rows: [row()] }).subject).toBe(
+      "Own subject"
+    )
+    // Typing in the subject is kept as typed.
+    expect(followSubject(auto, { ...auto, subject: "Typed" }).subject).toBe(
+      "Typed"
+    )
+  })
+})
+
 describe("a new order", () => {
   it("starts from the profile's defaults in the chosen language", () => {
     const form = newIncrementOrder(profile, "ml", "2026-12-17")
@@ -113,7 +188,7 @@ describe("a new order", () => {
     expect(form.officerId).toBe("officer-1")
     expect(form.fileYear).toBe("2026")
     expect(form.orderDate).toBe("2026-12-17")
-    expect(form.subject).toBe(defaultSubject.ml)
+    expect(form.subject).toBe(blankSubjectMl)
     // A line with no Malayalam is left out.
     expect(form.copyTo).toEqual(["ബന്ധപ്പെട്ട സബ് ട്രഷറി ഓഫീസർ"])
   })
@@ -121,8 +196,10 @@ describe("a new order", () => {
   it("switches default text with the language but keeps the clerk's own", () => {
     const form = newIncrementOrder(profile, "en")
     const switched = switchOrderLanguage(form, profile, "ml")
-    expect(switched.subject).toBe(defaultSubject.ml)
-    expect(switched.references[0]).toMatch(/^സ.ഉ.\(പി\)/)
+    expect(switched.subject).toBe(blankSubjectMl)
+    expect(switched.references).toEqual([
+      "ജീവനക്കാരന്റെ സർവ്വീസ് ബുക്ക്, സ്പാർക്ക് (SPARK) രേഖകൾ.",
+    ])
 
     const edited = switchOrderLanguage(
       { ...form, subject: "Own subject", copyTo: ["Own line"] },
@@ -653,7 +730,7 @@ describe("picking and starting over", () => {
     expect(next.rows).toEqual([])
     expect(next.fileNo).toBe("")
     expect(next.orderDate).toBe("2026-07-01")
-    expect(next.subject).toBe(defaultSubject.ml)
+    expect(next.subject).toBe(blankSubjectMl)
     expect(next.language).toBe("ml")
     expect(next.officeId).toBe(form.officeId)
     expect(next.officer).toEqual(form.officer)

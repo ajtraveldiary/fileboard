@@ -381,6 +381,7 @@ export function ProceedingsDetails({
             lang={lang}
             multiline
             rows={2}
+            description="Filled in from the office and the employees until you change it."
             value={form.subject}
             error={errors.subject}
             onChange={(event) => patch({ subject: event.target.value })}

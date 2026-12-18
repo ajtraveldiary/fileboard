@@ -118,7 +118,7 @@ function columns(
               label="Line in English"
               lang="en"
               autoFocus
-              placeholder="The Sub Treasury Officer concerned"
+              placeholder="Concerned Employee."
             />
           )
         }
@@ -146,7 +146,7 @@ function columns(
               field="ml"
               label="Line in Malayalam"
               lang="ml"
-              placeholder="ബന്ധപ്പെട്ട സബ് ട്രഷറി ഓഫീസർ"
+              placeholder="ബന്ധപ്പെട്ട ജീവനക്കാരൻ / ജീവനക്കാരി."
             />
           )
         }

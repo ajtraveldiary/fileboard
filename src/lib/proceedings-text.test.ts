@@ -4,7 +4,7 @@ import { countMissing, plainText, type DocBlock } from "@/lib/doc-blocks"
 import { newProceedings, type ProceedingsDefaults } from "@/lib/proceedings"
 import {
   bodyParagraph,
-  orderHeading,
+  officeWithPlace,
   proceedingsEnd,
   proceedingsHead,
 } from "@/lib/proceedings-text"
@@ -29,14 +29,14 @@ describe("the shared order parts", () => {
     const form = newProceedings(null, defaults, "en", "2026-12-18")
     const head = proceedingsHead(form, [])
     expect(head.map(text)).toEqual([
+      "PROCEEDINGS OF THE [officer's designation],",
       "[office name]",
-      "PROCEEDINGS OF THE [officer's designation], [place]",
       "(Present: [officer's name])",
-      "Sub:",
-      "No. [file number] | Dated: 18.12.2026",
+      "Subject:",
+      "No. [file number] | Date: 18.12.2026",
     ])
-    // Office, designation, place, officer and file number.
-    expect(countMissing({ language: "en", blocks: head })).toBe(5)
+    // Designation, office, officer and file number.
+    expect(countMissing({ language: "en", blocks: head })).toBe(4)
     // No Copy to lines: the signature alone.
     expect(proceedingsEnd(form).map((block) => block.type)).toEqual([
       "signature",
@@ -54,9 +54,49 @@ describe("the shared order parts", () => {
     expect(end[1].type === "list" && end[1].items).toEqual([["ജീവനക്കാരൻ"]])
   })
 
-  it("align body text by language, with ORDER as its heading", () => {
-    expect(bodyParagraph("en", "Text.", 1)).toMatchObject({ align: "justify" })
-    expect(bodyParagraph("ml", "Text.", 1)).toMatchObject({ align: "left" })
-    expect(text(orderHeading("ml"))).toBe("ഉത്തരവ്")
+  it("head the order with the officer and the office, as issued", () => {
+    const form = {
+      ...newProceedings(null, defaults, "en", "2026-12-18"),
+      office: {
+        name: { en: "Community Health Centre", ml: "സാമൂഹികാരോഗ്യ കേന്ദ്രം" },
+        place: { en: "Pallickal", ml: "പള്ളിക്കൽ" },
+        address: { en: "", ml: "" },
+        fileNumberPattern: "",
+      },
+      officer: {
+        name: { en: "Dr. Bindu S.", ml: "ഡോ. ബിന്ദു എസ്." },
+        designation: { en: "Medical Officer", ml: "മെഡിക്കൽ ഓഫീസർ" },
+      },
+    }
+    expect(proceedingsHead(form, []).slice(0, 3).map(text)).toEqual([
+      "PROCEEDINGS OF THE MEDICAL OFFICER,",
+      "COMMUNITY HEALTH CENTRE, PALLICKAL",
+      "(Present: Dr. Bindu S.)",
+    ])
+    const ml = { ...form, language: "ml" as const }
+    expect(proceedingsHead(ml, []).slice(0, 2).map(text)).toEqual([
+      "പള്ളിക്കൽ സാമൂഹികാരോഗ്യ കേന്ദ്രം",
+      "മെഡിക്കൽ ഓഫീസറുടെ നടപടിക്രമം",
+    ])
+    // A name that has the place already is not given it twice.
+    const named = {
+      ...form,
+      office: {
+        ...form.office,
+        name: { ...form.office.name, en: "CHC Pallickal" },
+      },
+    }
+    expect(officeWithPlace(named)).toBe("CHC Pallickal")
+  })
+
+  it("align body text by language, indenting all but a closing line", () => {
+    expect(bodyParagraph("en", ["Text."], 1)).toMatchObject({
+      align: "justify",
+      indentFirstLine: true,
+    })
+    expect(bodyParagraph("ml", ["Text."], 1)).toMatchObject({ align: "left" })
+    expect(bodyParagraph("en", ["Text."], 1, false)).not.toHaveProperty(
+      "indentFirstLine"
+    )
   })
 })

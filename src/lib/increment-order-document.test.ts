@@ -98,34 +98,41 @@ const cellText = (table: TableBlock, row: number, column: number) =>
   table.rows[row][column].map(plainText).join(" / ")
 
 describe("the increment order document", () => {
-  it("follows the MOP layout from heading to copy to", () => {
+  it("follows the office's own layout from heading to copy to", () => {
     const model = incrementOrderDocument(order())
     expect(model.blocks.map((block) => block.type)).toEqual([
-      "paragraph", // office name
+      "paragraph", // proceedings of
+      "paragraph", // office
       "paragraph", // address line 1
       "paragraph", // address line 2
-      "paragraph", // proceedings of
       "paragraph", // present
-      "labelled", // sub
+      "labelled", // subject
       "labelled", // read
-      "split-line", // no. / dated
-      "paragraph", // preamble
-      "paragraph", // ORDER
-      "paragraph", // order text
+      "split-line", // no. / date
+      "paragraph", // sanction
       "table",
+      "paragraph", // service book and SPARK
       "signature",
       "list", // copy to
     ])
     expect(texts(model).slice(0, 5)).toEqual([
-      "DISTRICT MEDICAL OFFICE (HEALTH)",
+      "PROCEEDINGS OF THE DISTRICT MEDICAL OFFICER (HEALTH),",
+      "DISTRICT MEDICAL OFFICE (HEALTH), PALAKKAD",
       "Civil Station",
       "Palakkad",
-      "PROCEEDINGS OF THE DISTRICT MEDICAL OFFICER (HEALTH), PALAKKAD",
       "(Present: Dr. A. B. Kumar)",
     ])
     const fileLine = find(model, "split-line")
     expect(plainText(fileLine.left)).toBe("No. A1-1234/2026/DMO")
-    expect(plainText(fileLine.right)).toBe("Dated: 10.06.2026")
+    expect(plainText(fileLine.right)).toBe("Date: 10.06.2026")
+    const read = model.blocks.filter((block) => block.type === "labelled")[1]
+    expect(read.type === "labelled" && read.items.map(plainText)).toEqual([
+      "Service Book of the incumbent and SPARK records.",
+    ])
+    expect(texts(model).slice(5)).toEqual([
+      "The undermentioned employee working at District Medical Office (Health), Palakkad has completed the requisite qualifying service for drawing the annual increment. In the circumstances, sanction is hereby accorded for the release of annual increment to the incumbent as detailed below:",
+      "Necessary entries in this regard shall be recorded in the Service Book of the incumbent and updated in SPARK forthwith.",
+    ])
     expect(countMissing(model)).toBe(0)
   })
 
@@ -150,12 +157,12 @@ describe("the increment order document", () => {
     expect(table.columns).toHaveLength(7)
     expect(cellText(table, 0, 0)).toBe("1")
     expect(cellText(table, 0, 1)).toBe(
-      "Smt. Anitha K. R. / Junior Health Inspector Gr. I / PEN: 123456"
+      "Anitha K. R., Junior Health Inspector Gr. I (PEN: 123456)"
     )
-    expect(cellText(table, 0, 2)).toBe("31100-66800")
-    expect(cellText(table, 0, 3)).toBe("31,100")
+    expect(cellText(table, 0, 2)).toBe("₹31,100 - 66,800")
+    expect(cellText(table, 0, 3)).toBe("₹31,100/-")
     expect(cellText(table, 0, 4)).toBe("01.06.2026")
-    expect(cellText(table, 0, 5)).toBe("32,000")
+    expect(cellText(table, 0, 5)).toBe("₹32,000/-")
     expect(cellText(table, 0, 6)).toBe("01.06.2027")
     const widths = table.columns.reduce((sum, c) => sum + (c.width ?? 0), 0)
     expect(widths).toBeCloseTo(100, 0)
@@ -177,8 +184,9 @@ describe("the increment order document", () => {
     expect(cellText(table, 1, 1)).toMatch(
       / \/ \(Stagnation increment No\. 1\)$/
     )
-    expect(cellText(table, 1, 1)).toMatch(/^Sri\. /)
-    expect(texts(model).some((text) => text.includes("employees"))).toBe(true)
+    const body = texts(model).join(" ")
+    expect(body).toContain("The undermentioned employees working at")
+    expect(body).toContain("in the Service Books of the incumbents")
   })
 
   it("uses the clerk's own figures without remarks", () => {
@@ -190,7 +198,7 @@ describe("the increment order document", () => {
       ),
       "table"
     )
-    expect(cellText(table, 0, 5)).toBe("32,700")
+    expect(cellText(table, 0, 5)).toBe("₹32,700/-")
     expect(cellText(table, 0, 1)).not.toMatch(/Postponed/)
   })
 
@@ -207,43 +215,31 @@ describe("the increment order document", () => {
     const fileLine = find(model, "split-line")
     expect(plainText(fileLine.left)).toBe("No. [file number]")
     expect(plainText(find(model, "labelled").items[0])).toBe("[subject]")
-    expect(texts(model)[0]).toBe("[office name]")
+    expect(texts(model)[1]).toBe("[office name]")
     expect(countMissing(model)).toBeGreaterThan(5)
   })
 
   it("writes the order in Malayalam", () => {
     const model = incrementOrderDocument(order({}, "ml"))
     expect(model.language).toBe("ml")
-    expect(texts(model)).toContain(
-      "ജില്ലാ മെഡിക്കൽ ഓഫീസർ (ആരോഗ്യം), പാലക്കാട് അവർകളുടെ നടപടിക്രമം"
-    )
-    expect(texts(model)).toContain("ഉത്തരവ്")
+    expect(texts(model).slice(0, 2)).toEqual([
+      "പാലക്കാട് ജില്ലാ മെഡിക്കൽ ഓഫീസ് (ആരോഗ്യം)",
+      "ജില്ലാ മെഡിക്കൽ ഓഫീസറുടെ (ആരോഗ്യം) നടപടിക്രമം",
+    ])
     expect(find(model, "labelled").label).toBe("വിഷയം:")
     expect(plainText(find(model, "split-line").right)).toBe("തീയതി: 10.06.2026")
-    // One woman: the sentence names her as ജീവനക്കാരി.
-    expect(texts(model).some((text) => text.includes("ജീവനക്കാരിക്ക്"))).toBe(true)
+    // One woman: the sentences name her as ജീവനക്കാരി.
+    const body = texts(model).join(" ")
+    expect(body).toContain(
+      "പാലക്കാട് ജില്ലാ മെഡിക്കൽ ഓഫീസിലെ (ആരോഗ്യം) താഴെ പേര് പറയുന്ന ജീവനക്കാരി വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു. ആയതിനാൽ ടി ജീവനക്കാരിക്ക് താഴെ പറയുന്ന പ്രകാരം വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഇതിനാൽ ഉത്തരവാകുന്നു."
+    )
+    expect(body).toContain("ബന്ധപ്പെട്ട ജീവനക്കാരിയുടെ സർവ്വീസ് ബുക്കിൽ")
     const table = find(model, "table")
-    expect(cellText(table, 0, 1)).toMatch(/^ശ്രീമതി\. അനിത/)
+    expect(cellText(table, 0, 1)).toBe(
+      "അനിത കെ. ആർ., ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ ഗ്രേഡ് I (PEN: 123456)"
+    )
     expect(find(model, "list").title).toBe("പകർപ്പ്:")
     expect(countMissing(model)).toBe(0)
-  })
-
-  it("names the pay revision order's paper when more than one is read", () => {
-    const preamble = (form: IncrementOrderForm) =>
-      texts(incrementOrderDocument(form)).find(
-        (text) =>
-          text.includes("ഉത്തരവ് പ്രകാരം") || text.includes("Government Order")
-      )
-    expect(preamble(order())).toMatch(/Government Order read above\.$/)
-    const two = order({
-      references: [...order().references, "Circular No. 1/2026"],
-    })
-    expect(preamble(two)).toMatch(/Government Order read as paper 1 above\.$/)
-    const ml = order(
-      { references: ["സർക്കുലർ", ...order({}, "ml").references] },
-      "ml"
-    )
-    expect(preamble(ml)).toMatch(/^സൂചന \(2\)-ലെ സർക്കാർ ഉത്തരവ്/)
   })
 
   it("leaves Malayalam text unjustified and writes ordinals in words", () => {
@@ -251,11 +247,10 @@ describe("the increment order document", () => {
       order({ rows: [row({ presentPay: "66800" })] }, "ml")
     )
     const body = model.blocks.filter(
-      (block) => block.type === "paragraph" && block.indentFirstLine
+      (block) => block.type === "paragraph" && block.align === "left"
     )
-    expect(
-      body.map((block) => block.type === "paragraph" && block.align)
-    ).toEqual(["left", "left"])
+    // The sanction and the line on the Service Book.
+    expect(body).toHaveLength(2)
     expect(cellText(find(model, "table"), 0, 1)).toMatch(
       /\(ഒന്നാം സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്\)$/
     )
@@ -363,8 +358,10 @@ describe("special cases in the order", () => {
       order({ rows: [row({ scaleCode: "PT3", presentPay: "14500" })] }, "ml")
     )
     const table = find(model, "table")
-    expect(cellText(table, 0, 2)).toBe("11500-18940 / (പാർട്ട് ടൈം കാറ്റഗറി III)")
-    expect(cellText(table, 0, 5)).toBe("14,830")
+    expect(cellText(table, 0, 2)).toBe(
+      "₹11,500 - 18,940 / (പാർട്ട് ടൈം കാറ്റഗറി III)"
+    )
+    expect(cellText(table, 0, 5)).toBe("₹14,830/-")
   })
 
   it("prints a part-time additional increment", () => {
@@ -383,20 +380,20 @@ describe("special cases in the order", () => {
     expect(cellText(table, 0, 4)).toBe("15.03.2026")
     expect(cellText(table, 0, 6)).toBe("01.06.2026")
     expect(texts(model).join(" ")).toContain(
-      "qualifying service for the additional increment for years of service"
+      "qualifying service for drawing the additional increment for years of service"
     )
 
     const both = incrementOrderDocument(
       order({ rows: [row(), { ...additional, pen: "654321" }] })
     )
     expect(texts(both).join(" ")).toContain(
-      "to draw the annual or additional increment"
+      "for the release of annual or additional increment to the incumbents"
     )
 
     const ml = texts(
       incrementOrderDocument(order({ rows: [additional] }, "ml"))
     )
     expect(ml.join(" ")).toContain("അധിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം")
-    expect(ml.join(" ")).toContain("മുതൽ അധിക ഇൻക്രിമെന്റ് അനുവദിച്ച്")
+    expect(ml.join(" ")).toContain("പ്രകാരം അധിക ഇൻക്രിമെന്റ് അനുവദിച്ച്")
   })
 })

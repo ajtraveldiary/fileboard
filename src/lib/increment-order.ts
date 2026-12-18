@@ -38,7 +38,8 @@ import {
   type IncrementErrorCode,
   type IncrementResult,
 } from "@/lib/increment"
-import { currentPayRevision, getScale } from "@/lib/pay-scales"
+import { lettersMl } from "@/lib/malayalam"
+import { getScale } from "@/lib/pay-scales"
 import {
   keepProceedings,
   keptOnStartOver,
@@ -197,24 +198,137 @@ export interface OrderErrors {
 // ---------------------------------------------------------------------------
 // Defaults.
 
-export const defaultSubject: Record<DocumentLanguage, string> = {
-  en: "Establishment – Sanction of annual increment – Orders issued",
-  ml: "സ്ഥാപനം – വാർഷിക ഇൻക്രിമെന്റ് അനുവദിക്കുന്നത് – ഉത്തരവ് പുറപ്പെടുവിക്കുന്നു",
+/**
+ * Which increments an order sanctions: annual ones, part-time additional
+ * ones (8, 15, 22, 27 years), or both.
+ */
+export type IncrementKinds = "annual" | "additional" | "both"
+
+/** Which increments the order's rows sanction. */
+export function orderKinds(form: IncrementOrderForm): IncrementKinds {
+  const additional = form.rows.filter(isAdditional).length
+  if (additional === 0) return "annual"
+  return additional === form.rows.length ? "additional" : "both"
 }
 
-/** The pay revision order, cited first in the "Read" list. */
-const payRevisionOrder: Record<DocumentLanguage, string> = {
-  en: currentPayRevision.order,
-  ml: "സ.ഉ.(പി) നം.27/2021/ധന. തീയതി 10.02.2021",
+/**
+ * The office's code at the head of the subject: "CHCP" of the file number
+ * pattern "CHCP/{no}/{year}-A", or of a file number typed in whole,
+ * "CHCP/123/2026-A". None when the number comes first ("A1-1234/2026/DMO").
+ */
+function officeCode(form: ProceedingsForm) {
+  const pattern = form.office.fileNumberPattern.trim()
+  const number = pattern || form.fileNo.trim()
+  const first = number.includes("/") ? number.split("/")[0].trim() : ""
+  return /^[A-Za-z][A-Za-z.]*$/.test(first) || (pattern && !first.includes("{"))
+    ? first
+    : ""
 }
 
+/**
+ * Who the order is for, in the subject: "Name, Designation"; two of them;
+ * or the first "and 4 others".
+ */
+function subjectEmployees(form: IncrementOrderForm) {
+  const lang = form.language
+  const named = form.rows
+    .map((row) =>
+      [row.name[lang].trim(), row.designation[lang].trim()]
+        .filter(Boolean)
+        .join(", ")
+    )
+    .filter(Boolean)
+  const count = form.rows.length
+  if (named.length === 0) return ""
+  if (count === 1) return named[0]
+  if (count === 2 && named.length === 2) {
+    return lang === "en"
+      ? `${named[0]} and ${named[1]}`
+      : `${named[0]}, ${named[1]} എന്നിവർ`
+  }
+  const others = count - 1
+  return lang === "en"
+    ? `${named[0]} and ${others} other${others === 1 ? "" : "s"}`
+    : `${named[0]} ഉൾപ്പെടെ ${count} പേർ`
+}
+
+const subjectKind: Record<DocumentLanguage, Record<IncrementKinds, string>> = {
+  en: {
+    annual: "Annual Increment",
+    additional: "Additional Increment",
+    both: "Annual / Additional Increment",
+  },
+  ml: {
+    annual: "വാർഷിക ഇൻക്രിമെന്റ്",
+    additional: "അധിക ഇൻക്രിമെന്റ്",
+    both: "വാർഷിക / അധിക ഇൻക്രിമെന്റ്",
+  },
+}
+
+/**
+ * The subject as the order is issued: "CHCP – Establishment – Name,
+ * Designation – Sanctioning of Annual Increment – Orders Issued – Reg.",
+ * from the office's file number pattern and the employees.
+ */
+export function incrementSubject(form: IncrementOrderForm) {
+  const code = officeCode(form)
+  const employees = subjectEmployees(form)
+  const kind = subjectKind[form.language][orderKinds(form)]
+  if (form.language === "ml") {
+    return [
+      lettersMl(code),
+      "എസ്റ്റാബ്ലിഷ്മെന്റ്",
+      employees,
+      `${kind} അനുവദിച്ച് ഉത്തരവ് പുറപ്പെടുവിക്കുന്നത്`,
+      "സംബന്ധിച്ച്.",
+    ]
+      .filter(Boolean)
+      .join(" - ")
+  }
+  return [
+    code,
+    "Establishment",
+    employees,
+    `Sanctioning of ${kind}`,
+    "Orders Issued",
+    "Reg.",
+  ]
+    .filter(Boolean)
+    .join(" – ")
+}
+
+/**
+ * `next` with its subject written again from the office and employees,
+ * while the clerk has not changed the subject of `previous` by hand.
+ */
+export function followSubject(
+  previous: IncrementOrderForm,
+  next: IncrementOrderForm
+): IncrementOrderForm {
+  const following =
+    next.subject === previous.subject &&
+    previous.subject === incrementSubject(previous)
+  return following ? { ...next, subject: incrementSubject(next) } : next
+}
+
+/** The first line of the "Read" list: the employee's own records. */
 export function defaultReferences(language: DocumentLanguage) {
-  return [payRevisionOrder[language]]
+  return [
+    language === "ml"
+      ? "ജീവനക്കാരന്റെ സർവ്വീസ് ബുക്ക്, സ്പാർക്ക് (SPARK) രേഖകൾ."
+      : "Service Book of the incumbent and SPARK records.",
+  ]
 }
 
 const defaults: ProceedingsDefaults = {
-  subject: defaultSubject,
+  // Written again from the office and employees by `incrementSubject`.
+  subject: { en: "", ml: "" },
   references: { en: defaultReferences("en"), ml: defaultReferences("ml") },
+}
+
+/** `form` with the subject written from its office and employees. */
+function withSubject(form: IncrementOrderForm): IncrementOrderForm {
+  return { ...form, subject: incrementSubject(form) }
 }
 
 /**
@@ -226,10 +340,10 @@ export function startOverOrder(
   form: IncrementOrderForm,
   today = todayIso()
 ): IncrementOrderForm {
-  return {
+  return withSubject({
     ...newIncrementOrder(null, form.language, today),
     ...keptOnStartOver(form),
-  }
+  })
 }
 
 export function newIncrementOrder(
@@ -237,7 +351,10 @@ export function newIncrementOrder(
   language: DocumentLanguage = "en",
   today = todayIso()
 ): IncrementOrderForm {
-  return { ...newProceedings(profile, defaults, language, today), rows: [] }
+  return withSubject({
+    ...newProceedings(profile, defaults, language, today),
+    rows: [],
+  })
 }
 
 /**
@@ -250,7 +367,8 @@ export function switchOrderLanguage(
   profile: OfficeProfile | null,
   language: DocumentLanguage
 ) {
-  return switchLanguage(form, profile, language, defaults)
+  const next = switchLanguage(form, profile, language, defaults)
+  return form.subject === incrementSubject(form) ? withSubject(next) : next
 }
 
 /**
@@ -759,13 +877,13 @@ export function duplicateIncrementOrder(
     employees.find(
       (employee) => row.pen && employee.pen === normalizePen(row.pen)
     )
-  return {
+  return followSubject(source, {
     ...source,
     fileNo: "",
     fileYear: today.slice(0, 4),
     orderDate: today,
     rows: source.rows.map((row) => rollRowForward(row, find(row))),
-  }
+  })
 }
 
 /**

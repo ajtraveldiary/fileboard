@@ -17,6 +17,7 @@ import { listEmployees } from "@/lib/employees"
 import {
   countErrors,
   duplicateIncrementOrder,
+  followSubject,
   incrementOrderType,
   newIncrementOrder,
   notDueUntil,
@@ -175,6 +176,7 @@ export function IncrementOrderPage() {
       switchLanguage={switchOrderLanguage}
       toText={incrementOrderDocument}
       fileName={incrementOrderFileName}
+      follow={followSubject}
       notes={
         copiedFrom !== undefined
           ? (form) => <CopyNote form={form} copiedFrom={copiedFrom} />

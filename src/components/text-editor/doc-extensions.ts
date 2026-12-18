@@ -176,7 +176,7 @@ function lineBlock(
 const SplitLine = lineBlock(
   "splitLine",
   "split-line",
-  "doc-split flex justify-between gap-6",
+  "doc-split flex justify-between gap-6 border-y border-paper-foreground/40 py-1 font-bold",
   "docLine docLine"
 )
 
@@ -184,7 +184,7 @@ const SplitLine = lineBlock(
 const Signature = lineBlock(
   "signature",
   "signature",
-  "ml-auto w-[45%] break-inside-avoid text-center"
+  "ml-auto w-[45%] break-inside-avoid text-right"
 )
 
 /** "Copy to" and its numbered lines: the first line is the title. */
@@ -221,7 +221,10 @@ const Labelled = Node.create({
       }),
       [
         "span",
-        { contenteditable: "false", class: "w-[18mm] shrink-0 select-none" },
+        {
+          contenteditable: "false",
+          class: "w-[22mm] shrink-0 font-bold select-none",
+        },
         node.attrs.label,
       ],
       ["div", { class: "doc-lines min-w-0 flex-1" }, 0],
