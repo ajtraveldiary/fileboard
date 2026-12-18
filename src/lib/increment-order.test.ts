@@ -7,32 +7,34 @@ import {
   countErrors,
   defaultSubject,
   duplicateIncrementOrder,
-  emptyRow,
   employeeUpdate,
+  emptyRow,
   isAdditional,
   isDueBy,
-  isNewOffice,
-  isNewOfficer,
-  notDueUntil,
   newIncrementOrder,
-  orderFileNumber,
-  pickedOffice,
+  notDueUntil,
   pickedEmployee,
-  pickedOfficer,
-  rowFigures,
   rollRowForward,
+  rowFigures,
   rowFromEmployee,
   saveIncrementOrder,
   startOverOrder,
-  switchLanguage,
+  switchOrderLanguage,
   toIncrementOrderForm,
-  typedOfficeName,
-  usesFileYear,
   validateOrder,
   validateRow,
   type IncrementOrderForm,
   type IncrementRowForm,
 } from "@/lib/increment-order"
+import {
+  isNewOffice,
+  isNewOfficer,
+  orderFileNumber,
+  pickedOffice,
+  pickedOfficer,
+  typedOfficeName,
+  usesFileYear,
+} from "@/lib/proceedings"
 import {
   emptyOfficeForm,
   getOfficeProfile,
@@ -118,11 +120,11 @@ describe("a new order", () => {
 
   it("switches default text with the language but keeps the clerk's own", () => {
     const form = newIncrementOrder(profile, "en")
-    const switched = switchLanguage(form, profile, "ml")
+    const switched = switchOrderLanguage(form, profile, "ml")
     expect(switched.subject).toBe(defaultSubject.ml)
     expect(switched.references[0]).toMatch(/^സ.ഉ.\(പി\)/)
 
-    const edited = switchLanguage(
+    const edited = switchOrderLanguage(
       { ...form, subject: "Own subject", copyTo: ["Own line"] },
       profile,
       "ml"

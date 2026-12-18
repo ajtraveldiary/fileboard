@@ -1,10 +1,8 @@
 /**
  * The annual increment proceedings as document blocks, in English or
- * Malayalam, in the Manual of Office Procedure layout:
- *
- *   office heading → "Proceedings of the …" → (Present: …) → Sub → Read →
- *   No. / Dated → preamble → ORDER with the employee table → signature →
- *   Copy to.
+ * Malayalam. The heading, Sub, Read, No. / Dated, signature and Copy to are
+ * the shared parts (`proceedings-text.ts`); this adds the preamble and the
+ * order with the employee table.
  *
  * Whatever the clerk has not filled in yet shows as a "[gap]".
  */
@@ -14,8 +12,6 @@ import type { DocumentLanguage } from "@/lib/db"
 import {
   missing,
   orMissing,
-  type Align,
-  type DocBlock,
   type DocModel,
   type Inline,
   type InlineText,
@@ -25,7 +21,6 @@ import {
   citesBasisOrder,
   defaultReferences,
   isAdditional,
-  orderFileNumber,
   rowFigures,
   type CountedFrom,
   type IncrementOrderForm,
@@ -33,6 +28,13 @@ import {
   type LeaveOnDue,
 } from "@/lib/increment-order"
 import { formatRupees, getScale } from "@/lib/pay-scales"
+import {
+  bodyParagraph,
+  dateOrGap,
+  orderHeading,
+  proceedingsEnd,
+  proceedingsHead,
+} from "@/lib/proceedings-text"
 
 /**
  * Which increments the order sanctions: annual ones, part-time additional
@@ -41,12 +43,6 @@ import { formatRupees, getScale } from "@/lib/pay-scales"
 type Kinds = "annual" | "additional" | "both"
 
 interface Wording {
-  proceedingsOf: (designation: Inline, place: Inline) => InlineText
-  present: (name: Inline) => InlineText
-  sub: string
-  read: string
-  no: string
-  dated: string
   /**
    * `paper` is the number of the pay revision order in the "Read" list, or
    * null when it is the only paper (or not in the list).
@@ -57,12 +53,7 @@ interface Wording {
     paper: number | null,
     kinds: Kinds
   ) => string
-  orderHeading: string
   order: (one: boolean, female: boolean, kinds: Kinds) => string
-  copyTo: string
-  /** Body text: Malayalam is left-aligned, since its long words leave wide
-   * gaps in justified lines. */
-  bodyAlign: Align
   columns: TableColumn[]
   title: { male: string; female: string }
   stagnation: (n: number) => string
@@ -88,13 +79,8 @@ interface Wording {
   /** "Part-time Cat. I", under a part-time scale. */
   partTime: (category: string) => string
   gaps: {
-    office: string
-    place: string
-    officer: string
     designation: string
-    fileNo: string
     date: string
-    subject: string
     name: string
     pen: string
     scale: string
@@ -112,17 +98,6 @@ const columnWidths = [6, 24, 15, 12, 15, 13, 15]
 
 const wording: Record<DocumentLanguage, Wording> = {
   en: {
-    proceedingsOf: (designation, place) => [
-      "PROCEEDINGS OF THE ",
-      upper(designation),
-      ", ",
-      upper(place),
-    ],
-    present: (name) => ["(Present: ", name, ")"],
-    sub: "Sub:",
-    read: "Read:",
-    no: "No. ",
-    dated: "Dated: ",
     preamble: (one, _female, paper, kinds) => {
       const read = paper ? `read as paper ${paper} above` : "read above"
       const increment = incrementEn[kinds]
@@ -130,13 +105,10 @@ const wording: Record<DocumentLanguage, Wording> = {
         ? `The employee of this office named below has completed the qualifying service for ${increment} in the scale of pay revised as per the Government Order ${read}.`
         : `The employees of this office named below have completed the qualifying service for ${increment} in the scales of pay revised as per the Government Order ${read}.`
     },
-    orderHeading: "ORDER",
     order: (one, _female, kinds) =>
       one
         ? `Sanction is hereby accorded to the employee named below to draw ${incrementEn[kinds]} as shown against the name, from the date noted.`
         : `Sanction is hereby accorded to the employees named below to draw ${incrementEn[kinds]} as shown against each, from the dates noted.`,
-    copyTo: "Copy to:",
-    bodyAlign: "justify",
     columns: [
       { header: "Sl. No.", align: "center" },
       { header: "Name, designation and PEN" },
@@ -171,13 +143,8 @@ const wording: Record<DocumentLanguage, Wording> = {
     },
     partTime: (category) => `Part-time Cat. ${category}`,
     gaps: {
-      office: "office name",
-      place: "place",
-      officer: "officer's name",
-      designation: "officer's designation",
-      fileNo: "file number",
+      designation: "designation",
       date: "date",
-      subject: "subject",
       name: "name",
       pen: "PEN",
       scale: "scale",
@@ -185,17 +152,6 @@ const wording: Record<DocumentLanguage, Wording> = {
     },
   },
   ml: {
-    proceedingsOf: (designation, place) => [
-      designation,
-      ", ",
-      place,
-      " അവർകളുടെ നടപടിക്രമം",
-    ],
-    present: (name) => ["(ഹാജർ: ", name, ")"],
-    sub: "വിഷയം:",
-    read: "സൂചന:",
-    no: "നം. ",
-    dated: "തീയതി: ",
     preamble: (one, female, paper, kinds) => {
       const read = paper ? `സൂചന (${paper})-ലെ` : "സൂചനയിലെ"
       const increment = forIncrementMl[kinds]
@@ -203,13 +159,10 @@ const wording: Record<DocumentLanguage, Wording> = {
         ? `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരി" : "ജീവനക്കാരൻ"} ${increment} യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
         : `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലുകളിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ജീവനക്കാർ ${increment} യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
     },
-    orderHeading: "ഉത്തരവ്",
     order: (one, female, kinds) =>
       one
         ? `താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരിക്ക്" : "ജീവനക്കാരന്"} പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ ${incrementMl[kinds]} അനുവദിച്ച് ഉത്തരവാകുന്നു.`
         : `താഴെ പേര് പറയുന്ന ജീവനക്കാർക്ക് ഓരോരുത്തരുടെയും പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ ${incrementMl[kinds]} അനുവദിച്ച് ഉത്തരവാകുന്നു.`,
-    copyTo: "പകർപ്പ്:",
-    bodyAlign: "left",
     columns: [
       { header: "ക്രമ നം.", align: "center" },
       { header: "പേര്, തസ്തിക, PEN" },
@@ -245,13 +198,8 @@ const wording: Record<DocumentLanguage, Wording> = {
     },
     partTime: (category) => `പാർട്ട് ടൈം കാറ്റഗറി ${category}`,
     gaps: {
-      office: "ഓഫീസിന്റെ പേര്",
-      place: "സ്ഥലം",
-      officer: "ഓഫീസറുടെ പേര്",
-      designation: "ഓഫീസറുടെ തസ്തിക",
-      fileNo: "ഫയൽ നമ്പർ",
+      designation: "തസ്തിക",
       date: "തീയതി",
-      subject: "വിഷയം",
       name: "പേര്",
       pen: "PEN",
       scale: "സ്കെയിൽ",
@@ -310,15 +258,6 @@ function videMl(cite: Cite | null) {
 
 /** "First" to "fifth": at most five stagnation increments are allowed. */
 const mlOrdinals = ["ഒന്നാം", "രണ്ടാം", "മൂന്നാം", "നാലാം", "അഞ്ചാം"]
-
-/** Upper-cases text, leaving gaps as they are. */
-function upper(part: Inline): Inline {
-  return typeof part === "string" ? part.toUpperCase() : part
-}
-
-function dateOrGap(iso: string, gap: string): Inline {
-  return iso && isIsoDate(iso) ? formatDate(iso) : missing(gap)
-}
 
 function payOrGap(text: string | number | null, gap: string): Inline {
   const value = typeof text === "number" ? text : Number(String(text).trim())
@@ -437,129 +376,34 @@ function boldOrMissing(value: string, what: string) {
 export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
   const { language } = form
   const words = wording[language]
-  const gaps = words.gaps
-  const { office, officer } = form
   const one = form.rows.length === 1
   const female = one && form.rows[0].gender === "female"
   const kinds = orderKinds(form)
-
-  const officeName = orMissing(office.name[language], gaps.office)
-  const place = orMissing(office.place[language], gaps.place)
-  const officerName = orMissing(officer.name[language], gaps.officer)
-  const designation = orMissing(officer.designation[language], gaps.designation)
-
-  const blocks: DocBlock[] = [
-    {
-      type: "paragraph",
-      content: [upper(officeName)],
-      align: "center",
-      bold: true,
-    },
-  ]
-  const address = office.address[language].trim()
-  if (address) {
-    for (const line of address.split("\n").filter((text) => text.trim())) {
-      blocks.push({
-        type: "paragraph",
-        content: [line.trim()],
-        align: "center",
-      })
-    }
-  }
-
-  blocks.push(
-    {
-      type: "paragraph",
-      content: words.proceedingsOf(designation, place),
-      align: "center",
-      bold: true,
-      spaceBefore: 1,
-    },
-    {
-      type: "paragraph",
-      content: words.present(officerName),
-      align: "center",
-    },
-    {
-      type: "labelled",
-      label: words.sub,
-      items: [[orMissing(form.subject, gaps.subject)]],
-      spaceBefore: 1,
-    }
-  )
 
   const references = readList(form)
   const payRevisionPaper = references.indexOf(defaultReferences(language)[0])
   const paper =
     references.length > 1 && payRevisionPaper >= 0 ? payRevisionPaper + 1 : null
-  if (references.length > 0) {
-    blocks.push({
-      type: "labelled",
-      label: words.read,
-      items: references.map((line) => [line]),
-      spaceBefore: 0.5,
-    })
+
+  return {
+    language,
+    blocks: [
+      ...proceedingsHead(form, references),
+      bodyParagraph(language, words.preamble(one, female, paper, kinds), 1),
+      orderHeading(language),
+      bodyParagraph(language, words.order(one, female, kinds), 0.5),
+      {
+        type: "table",
+        columns: words.columns.map((column, index) => ({
+          ...column,
+          width: columnWidths[index],
+        })),
+        rows: form.rows.map((row, index) =>
+          employeeRow(row, index, language, references)
+        ),
+        spaceBefore: 0.5,
+      },
+      ...proceedingsEnd(form),
+    ],
   }
-
-  const fileNumber = form.fileNo.trim() ? orderFileNumber(form) : ""
-  blocks.push(
-    {
-      type: "split-line",
-      left: [words.no, orMissing(fileNumber, gaps.fileNo)],
-      right: [words.dated, dateOrGap(form.orderDate, gaps.date)],
-      spaceBefore: 1,
-    },
-    {
-      type: "paragraph",
-      content: [words.preamble(one, female, paper, kinds)],
-      align: words.bodyAlign,
-      indentFirstLine: true,
-      spaceBefore: 1,
-    },
-    {
-      type: "paragraph",
-      content: [words.orderHeading],
-      align: "center",
-      bold: true,
-      underline: true,
-      spaceBefore: 1,
-    },
-    {
-      type: "paragraph",
-      content: [words.order(one, female, kinds)],
-      align: words.bodyAlign,
-      indentFirstLine: true,
-      spaceBefore: 0.5,
-    }
-  )
-
-  blocks.push({
-    type: "table",
-    columns: words.columns.map((column, index) => ({
-      ...column,
-      width: columnWidths[index],
-    })),
-    rows: form.rows.map((row, index) =>
-      employeeRow(row, index, language, references)
-    ),
-    spaceBefore: 0.5,
-  })
-
-  blocks.push({
-    type: "signature",
-    lines: [[officerName], [designation]],
-    spaceBefore: 3,
-  })
-
-  const copyTo = form.copyTo.map((line) => line.trim()).filter(Boolean)
-  if (copyTo.length > 0) {
-    blocks.push({
-      type: "list",
-      title: words.copyTo,
-      items: copyTo.map((line) => [line]),
-      spaceBefore: 1,
-    })
-  }
-
-  return { language, blocks }
 }

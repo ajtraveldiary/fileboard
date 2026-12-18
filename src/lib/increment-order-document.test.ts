@@ -129,6 +129,22 @@ describe("the increment order document", () => {
     expect(countMissing(model)).toBe(0)
   })
 
+  it("marks an employee's missing designation as the employee's", () => {
+    const blank = { en: "", ml: "" }
+    const en = find(
+      incrementOrderDocument(order({ rows: [row({ designation: blank })] })),
+      "table"
+    )
+    expect(cellText(en, 0, 1)).toContain("[designation]")
+    const ml = find(
+      incrementOrderDocument(
+        order({ rows: [row({ designation: blank })] }, "ml")
+      ),
+      "table"
+    )
+    expect(cellText(ml, 0, 1)).toContain("[തസ്തിക]")
+  })
+
   it("fills the employee table with the worked-out figures", () => {
     const table = find(incrementOrderDocument(order()), "table")
     expect(table.columns).toHaveLength(7)

@@ -226,11 +226,28 @@ Built in small steps, like Phase 2.
   checks the registry and `available` agree
 - Nothing changes on screen
 
+### 3.2 Shared order parts (done)
+- `src/lib/proceedings.ts`: the part of the form every proceeding has
+  (language, office, officer, file number and year, date, subject, Read,
+  Copy to) and what goes with it: a new order, a saved one read back,
+  switching language, Start over (keeps office, officer, Copy to), the
+  checks, the file number, and saving (trims, adds a ticked office or
+  officer to the office profile, keeps hand-edited text)
+- `src/lib/proceedings-text.ts`: the office heading, Sub, Read, No. /
+  Dated, ORDER, body paragraphs, signature and Copy to in English and
+  Malayalam. The increment order adds only its preamble, order sentence
+  and employee table
+- `src/components/proceedings/`: the Order section, the A4 preview and the
+  editor screen around a form (Save, Ctrl+S, leave warning, Start over,
+  Download, Edit text, Rebuild from form, the alerts, the phone bar).
+  `useProceedingsSource` opens a new, saved or copied order of any type.
+  The increment page gives the editor its own parts: the employees
+  section, the copy note and the save notice
+- One fix: an employee with no designation shows "[designation]" in the
+  preview instead of "[officer's designation]"
+- Nothing else changes on screen
+
 ### Next steps
-- 3.2 Shared order parts: office heading, Sub, Read, No./Dated, signature
-  and Copy to as shared EN + ML builders; the Order details section and
-  the editor screen around a form (save, Ctrl+S, leave warning, Start
-  over, Download, preview) shared by every proceeding
 - 3.3 Helpers: numbers in words (EN + ML), period helpers (from–to, days,
   months and days), an employee picker any document can use
 - 3.4 Document catalogue page: search and category chips on the home page

@@ -27,6 +27,7 @@ import type {
   OfficeProfile,
   Officer,
 } from "@/lib/db"
+import { formatFileNumber } from "@/lib/office-profile"
 import {
   isNewOffice,
   isNewOfficer,
@@ -36,29 +37,21 @@ import {
   profileCopyTo,
   typedOfficeName,
   usesFileYear,
-  type IncrementOrderForm,
-  type OrderErrors,
-} from "@/lib/increment-order"
-import { formatFileNumber } from "@/lib/office-profile"
+  type ProceedingsErrors,
+  type ProceedingsForm,
+} from "@/lib/proceedings"
 
 const languages: { value: DocumentLanguage; label: string }[] = [
   { value: "en", label: "English" },
   { value: "ml", label: "Malayalam" },
 ]
 
-type SetOrder = <K extends keyof IncrementOrderForm>(
-  key: K,
-  value: IncrementOrderForm[K]
-) => void
-
-type PatchOrder = (changes: Partial<IncrementOrderForm>) => void
-
 /**
  * The office's file number pattern around the number, with the year filled
  * in: shown inside the file number input. Undefined when there is no pattern
  * or it is too long to sit beside the input.
  */
-function fileNumberParts(form: IncrementOrderForm) {
+function fileNumberParts(form: ProceedingsForm) {
   const pattern = form.office.fileNumberPattern
   const at = pattern ? pattern.indexOf("{no}") : -1
   // A pattern with {no} twice prints the number twice: keep it as text.
@@ -109,21 +102,22 @@ function ToProfileTick({
   )
 }
 
-/** Language, office, officer, file number, date, subject, Read and Copy to. */
-export function OrderDetails({
+/**
+ * The Order section every proceeding starts with: language, office,
+ * officer, file number, date, subject, Read and Copy to.
+ */
+export function ProceedingsDetails({
   form,
-  set,
   patch,
   onLanguageChange,
   profile,
   errors,
 }: {
-  form: IncrementOrderForm
-  set: SetOrder
-  patch: PatchOrder
+  form: ProceedingsForm
+  patch: (changes: Partial<ProceedingsForm>) => void
   onLanguageChange: (language: DocumentLanguage) => void
   profile: OfficeProfile | null
-  errors: OrderErrors["order"]
+  errors: ProceedingsErrors
 }) {
   const lang = form.language
   const { office, officer } = form
@@ -229,9 +223,11 @@ export function OrderDetails({
                 value={office.place[lang]}
                 error={errors.officePlace}
                 onChange={(event) =>
-                  set("office", {
-                    ...office,
-                    place: withText(office.place, lang, event.target.value),
+                  patch({
+                    office: {
+                      ...office,
+                      place: withText(office.place, lang, event.target.value),
+                    },
                   })
                 }
               />
@@ -245,9 +241,11 @@ export function OrderDetails({
               rows={2}
               value={office.address[lang]}
               onChange={(event) =>
-                set("office", {
-                  ...office,
-                  address: withText(office.address, lang, event.target.value),
+                patch({
+                  office: {
+                    ...office,
+                    address: withText(office.address, lang, event.target.value),
+                  },
                 })
               }
             />
@@ -256,7 +254,9 @@ export function OrderDetails({
                 id="order-office-to-profile"
                 label="Save this office to the office profile"
                 checked={form.officeToProfile}
-                onCheckedChange={(checked) => set("officeToProfile", checked)}
+                onCheckedChange={(checked) =>
+                  patch({ officeToProfile: checked })
+                }
               />
             )}
           </FieldSet>
@@ -276,9 +276,11 @@ export function OrderDetails({
                 suggestions={officerSuggestions}
                 onPick={(picked) => patch(pickedOfficer(picked))}
                 onValueChange={(text) =>
-                  set("officer", {
-                    ...officer,
-                    name: withText(officer.name, lang, text),
+                  patch({
+                    officer: {
+                      ...officer,
+                      name: withText(officer.name, lang, text),
+                    },
                   })
                 }
               />
@@ -296,9 +298,11 @@ export function OrderDetails({
                 error={errors.officerDesignation}
                 suggestions={designationSuggestions}
                 onValueChange={(text) =>
-                  set("officer", {
-                    ...officer,
-                    designation: withText(officer.designation, lang, text),
+                  patch({
+                    officer: {
+                      ...officer,
+                      designation: withText(officer.designation, lang, text),
+                    },
                   })
                 }
               />
@@ -308,7 +312,9 @@ export function OrderDetails({
                 id="order-officer-to-profile"
                 label="Save this officer to the office profile"
                 checked={form.officerToProfile}
-                onCheckedChange={(checked) => set("officerToProfile", checked)}
+                onCheckedChange={(checked) =>
+                  patch({ officerToProfile: checked })
+                }
               />
             )}
           </FieldSet>
@@ -342,7 +348,7 @@ export function OrderDetails({
                   !hasPattern && "The whole number, as it should print."
                 )
               }
-              onChange={(event) => set("fileNo", event.target.value)}
+              onChange={(event) => patch({ fileNo: event.target.value })}
             />
             {usesFileYear(form) && (
               <TextField
@@ -354,7 +360,7 @@ export function OrderDetails({
                 placeholder="2026"
                 value={form.fileYear}
                 error={errors.fileYear}
-                onChange={(event) => set("fileYear", event.target.value)}
+                onChange={(event) => patch({ fileYear: event.target.value })}
               />
             )}
             <TextField
@@ -364,7 +370,7 @@ export function OrderDetails({
               type="date"
               value={form.orderDate}
               error={errors.orderDate}
-              onChange={(event) => set("orderDate", event.target.value)}
+              onChange={(event) => patch({ orderDate: event.target.value })}
             />
           </div>
 
@@ -377,7 +383,7 @@ export function OrderDetails({
             rows={2}
             value={form.subject}
             error={errors.subject}
-            onChange={(event) => set("subject", event.target.value)}
+            onChange={(event) => patch({ subject: event.target.value })}
           />
 
           <LinesField
@@ -385,7 +391,7 @@ export function OrderDetails({
             description="Orders and papers the proceedings refer to."
             lang={lang}
             lines={form.references}
-            onChange={(lines) => set("references", lines)}
+            onChange={(lines) => patch({ references: lines })}
             error={errors.references}
             placeholder={lang === "ml" ? "ഉത്തരവ് / കത്ത്" : "Order or letter"}
             addLabel="Add reference"
@@ -401,7 +407,7 @@ export function OrderDetails({
             }
             lang={lang}
             lines={form.copyTo}
-            onChange={(lines) => set("copyTo", lines)}
+            onChange={(lines) => patch({ copyTo: lines })}
             error={errors.copyTo}
             placeholder={lang === "ml" ? "പകർപ്പ്" : "Copy to"}
             suggestions={profileCopyTo(profile, lang)}
