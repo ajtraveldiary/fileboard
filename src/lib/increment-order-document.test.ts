@@ -264,9 +264,11 @@ describe("special cases in the order", () => {
     )
     const table = find(model, "table")
     expect(cellText(table, 0, 1)).toMatch(
-      /\(First increment after promotion on 01\.05\.2025\)$/
+      /\(First increment after promotion on 01\.05\.2025, vide paper 2 read above\)$/
     )
-    expect(cellText(table, 1, 1)).toMatch(/re-fixation of pay .* Rule 28A/)
+    expect(cellText(table, 1, 1)).toMatch(
+      /re-fixation of pay .* Rule 28A, Part I KSR, vide paper 2 read above\)$/
+    )
     // Each order once, after the order's own references.
     expect(find(model, "labelled").type).toBe("labelled")
     const read = model.blocks.filter((block) => block.type === "labelled")[1]
@@ -274,6 +276,29 @@ describe("special cases in the order", () => {
       "G.O. one",
       basis,
     ])
+  })
+
+  it("cites the order that fixed the pay in Malayalam, and alone", () => {
+    const promoted = row({
+      countedFrom: "promotion",
+      lastIncrementDate: "2025-05-01",
+      basisOrder: "ഉത്തരവ് നം. 50",
+    })
+    const ml = incrementOrderDocument(order({ rows: [promoted] }, "ml"))
+    expect(cellText(find(ml, "table"), 0, 1)).toMatch(
+      /\(സൂചന \(2\) പ്രകാരം 01\.05\.2025-ലെ സ്ഥാനക്കയറ്റത്തിന്/
+    )
+    const alone = incrementOrderDocument(
+      order({ references: [], rows: [{ ...promoted, basisOrder: "Order 50" }] })
+    )
+    expect(cellText(find(alone, "table"), 0, 1)).toMatch(
+      /, vide the order read above\)$/
+    )
+    // No order given: nothing to cite.
+    const none = incrementOrderDocument(
+      order({ rows: [{ ...promoted, basisOrder: "" }] })
+    )
+    expect(cellText(find(none, "table"), 0, 1)).toMatch(/on 01\.05\.2025\)$/)
   })
 
   it("notes leave on the date of increment, even with own figures", () => {
@@ -299,5 +324,38 @@ describe("special cases in the order", () => {
     const table = find(model, "table")
     expect(cellText(table, 0, 2)).toBe("11500-18940 / (പാർട്ട് ടൈം കാറ്റഗറി III)")
     expect(cellText(table, 0, 5)).toBe("14,830")
+  })
+
+  it("prints a part-time additional increment", () => {
+    const additional = row({
+      scaleCode: "PT3",
+      presentPay: "14500",
+      kind: "additional",
+      serviceFrom: "2018-03-15",
+      serviceYears: "8",
+    })
+    const model = incrementOrderDocument(order({ rows: [additional] }))
+    const table = find(model, "table")
+    expect(cellText(table, 0, 1)).toMatch(
+      /\(Additional increment on completing 8 years of qualifying service; the date of annual increment is unchanged\)$/
+    )
+    expect(cellText(table, 0, 4)).toBe("15.03.2026")
+    expect(cellText(table, 0, 6)).toBe("01.06.2026")
+    expect(texts(model).join(" ")).toContain(
+      "qualifying service for the additional increment for years of service"
+    )
+
+    const both = incrementOrderDocument(
+      order({ rows: [row(), { ...additional, pen: "654321" }] })
+    )
+    expect(texts(both).join(" ")).toContain(
+      "to draw the annual or additional increment"
+    )
+
+    const ml = texts(
+      incrementOrderDocument(order({ rows: [additional] }, "ml"))
+    )
+    expect(ml.join(" ")).toContain("അധിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം")
+    expect(ml.join(" ")).toContain("മുതൽ അധിക ഇൻക്രിമെന്റ് അനുവദിച്ച്")
   })
 })

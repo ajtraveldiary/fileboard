@@ -28,15 +28,19 @@ import type {
 import { displayText, genders, normalizePen } from "@/lib/employees"
 import { incrementBars } from "@/lib/increment"
 import {
+  additionalIncrementDates,
   caseNotes,
   countedFromOptions,
+  incrementKindOptions,
+  isAbovePartTimeMax,
+  isAdditional,
   leaveOnDueOptions,
   pickedEmployee,
   rowFigures,
   type IncrementRowForm,
   type RowErrors,
 } from "@/lib/increment-order"
-import { formatRupees, getScales, scaleLabel } from "@/lib/pay-scales"
+import { formatRupees, getScale, getScales, scaleLabel } from "@/lib/pay-scales"
 
 const scaleItems = getScales().map((scale) => ({
   value: scale.code,
@@ -161,7 +165,9 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
   if (calculation === null) {
     return (
       <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
-        Enter the scale, present pay and last increment to work out the new pay.
+        {isAdditional(row)
+          ? "Enter the scale, present pay, last annual increment, the date service began and the years of service to work out the new pay."
+          : "Enter the scale, present pay and last increment to work out the new pay."}
       </p>
     )
   }
@@ -186,7 +192,9 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
       figures.effectiveFrom ? formatDate(figures.effectiveFrom) : "—",
     ],
     [
-      "Next increment due",
+      calculation.kind === "additional"
+        ? "Next annual increment"
+        : "Next increment due",
       figures.nextDueFrom ? formatDate(figures.nextDueFrom) : "None",
     ],
   ]
@@ -199,7 +207,9 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
         >
           {calculation.kind === "regular"
             ? "Regular increment"
-            : `Stagnation increment ${calculation.stagnationNumber} of ${calculation.maxStagnation}`}
+            : calculation.kind === "additional"
+              ? `Additional increment, ${row.serviceYears} years`
+              : `Stagnation increment ${calculation.stagnationNumber} of ${calculation.maxStagnation}`}
         </Badge>
         {figures.overridden && (
           <Badge variant="warning-light">Changed by you</Badge>
@@ -273,6 +283,17 @@ export function RowFields({
   const countedFrom =
     countedFromOptions.find((option) => option.value === form.countedFrom) ??
     countedFromOptions[0]
+  const partTime = Boolean(getScale(form.scaleCode)?.partTime)
+  const additional = isAdditional(form)
+  const yearItems = additionalIncrementDates(form.serviceFrom)
+  const serviceYearItems = (
+    yearItems.length > 0
+      ? yearItems.map(([years, date]) => [years, ` (from ${formatDate(date)})`])
+      : [8, 15, 22, 27].map((years) => [years, ""])
+  ).map(([years, from]) => ({
+    value: String(years),
+    label: `${years} years${from}`,
+  }))
 
   const worked = rowFigures({
     ...form,
@@ -376,46 +397,116 @@ export function RowFields({
             />
             {errors.presentPay && <FieldError>{errors.presentPay}</FieldError>}
           </Field>
-          <SelectField
-            id="row-counted-from"
-            label="Year counted from"
-            items={countedFromOptions}
-            value={form.countedFrom}
-            onValueChange={(value) => {
-              if (!value) return
-              set("countedFrom", value)
-              if (value === "increment" || value === "joining") {
-                set("basisOrder", "")
-              }
-            }}
-          />
+          {isAbovePartTimeMax(form) && (
+            <Field
+              data-invalid={errors.additionalAboveMax ? true : undefined}
+              className="sm:col-span-2"
+            >
+              <FieldLabel htmlFor="row-additional-above-max">
+                Additional increments in the pay above the maximum
+              </FieldLabel>
+              <NumberInput
+                id="row-additional-above-max"
+                max={4}
+                placeholder="0"
+                value={form.additionalAboveMax}
+                invalid={!!errors.additionalAboveMax}
+                onValueChange={(value) => set("additionalAboveMax", value)}
+              />
+              {errors.additionalAboveMax ? (
+                <FieldError>{errors.additionalAboveMax}</FieldError>
+              ) : (
+                <FieldDescription>
+                  How many of the increments above the maximum were additional
+                  increments (8, 15, 22, 27 years). They are not counted among
+                  the 3 stagnation increments.
+                </FieldDescription>
+              )}
+            </Field>
+          )}
+          {partTime && (
+            <SelectField
+              id="row-kind"
+              label="Increment"
+              className="sm:col-span-2"
+              triggerClassName="w-full sm:w-80"
+              items={incrementKindOptions}
+              description="Part-time contingent staff get one additional increment on completing 8, 15, 22 and 27 years of qualifying service (para 32(4), 11th Pay Revision)."
+              value={form.kind}
+              onValueChange={(value) => value && set("kind", value)}
+            />
+          )}
+          {additional && (
+            <>
+              <TextField
+                id="row-service-from"
+                label="Qualifying service from"
+                required
+                type="date"
+                value={form.serviceFrom}
+                error={errors.serviceFrom}
+                onChange={(event) => set("serviceFrom", event.target.value)}
+              />
+              <SelectField
+                id="row-service-years"
+                label="Years of qualifying service"
+                required
+                items={serviceYearItems}
+                placeholder="Pick the years"
+                value={form.serviceYears}
+                error={errors.serviceYears}
+                onValueChange={(value) => set("serviceYears", value)}
+              />
+            </>
+          )}
+          {!additional && (
+            <SelectField
+              id="row-counted-from"
+              label="Year counted from"
+              items={countedFromOptions}
+              value={form.countedFrom}
+              onValueChange={(value) => {
+                if (!value) return
+                set("countedFrom", value)
+                if (value === "increment" || value === "joining") {
+                  set("basisOrder", "")
+                }
+              }}
+            />
+          )}
           <TextField
             id="row-last-increment"
-            label={countedFrom.dateLabel}
+            label={additional ? "Last annual increment" : countedFrom.dateLabel}
             required
             type="date"
+            description={
+              additional
+                ? "The additional increment does not change it; the next annual increment counts from it."
+                : undefined
+            }
             value={form.lastIncrementDate}
             error={errors.lastIncrementDate}
             onChange={(event) => set("lastIncrementDate", event.target.value)}
           />
-          {(form.countedFrom === "promotion" ||
-            form.countedFrom === "refixation") && (
-            <TextField
-              id="row-basis-order"
-              label="Order that fixed the pay"
-              className="sm:col-span-2"
-              lang={language}
-              autoComplete="off"
-              placeholder={
-                language === "ml"
-                  ? "നടപടിക്രമം നം. … തീയതി …"
-                  : "Proceedings No. A1-123/2026 dated 02.03.2026"
-              }
-              description="Optional. Printed in the Read list of the order."
-              value={form.basisOrder}
-              onChange={(event) => set("basisOrder", event.target.value)}
-            />
-          )}
+          {!additional &&
+            (form.countedFrom === "promotion" ||
+              form.countedFrom === "refixation") && (
+              <TextField
+                id="row-basis-order"
+                label="Order that fixed the pay"
+                className="sm:col-span-2"
+                lang={language}
+                autoComplete="off"
+                placeholder={
+                  language === "ml"
+                    ? "നടപടിക്രമം നം. … തീയതി …"
+                    : "Proceedings No. A1-123/2026 dated 02.03.2026"
+                }
+                description="Optional. Printed in the Read list of the order."
+                value={form.basisOrder}
+                onChange={(event) => set("basisOrder", event.target.value)}
+              />
+            )}
           <Field data-invalid={errors.nonQualifyingDays ? true : undefined}>
             <FieldLabel htmlFor="row-days">Non-qualifying days</FieldLabel>
             <NumberInput
@@ -429,8 +520,9 @@ export function RowFields({
               <FieldError>{errors.nonQualifyingDays}</FieldError>
             ) : (
               <FieldDescription>
-                Days that do not count: LWA taken without a medical certificate
-                (Rule 33(b), Part I KSR). Other leave counts.
+                {additional
+                  ? "Days in the whole service since it began that do not count, such as LWA without a medical certificate. They put the date back day for day."
+                  : "Days that do not count: LWA taken without a medical certificate (Rule 33(b), Part I KSR). Other leave counts."}
               </FieldDescription>
             )}
           </Field>
@@ -518,7 +610,7 @@ export function RowFields({
           />
           <TextField
             id="row-next-due"
-            label="Next increment due"
+            label={additional ? "Next annual increment" : "Next increment due"}
             type="date"
             value={form.nextDueOverride}
             error={errors.nextDueOverride}

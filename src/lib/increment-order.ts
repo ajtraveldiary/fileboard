@@ -18,6 +18,8 @@ import {
 } from "@/lib/db"
 import { normalizePen, payProblem, nextIncrement } from "@/lib/employees"
 import {
+  additionalIncrementYears,
+  calculateAdditionalIncrement,
   calculateIncrement,
   isValidPay,
   type IncrementBar,
@@ -70,6 +72,21 @@ export const countedFromOptions: {
   },
 ]
 
+/**
+ * Which increment a row sanctions: the annual one, or for a part-time
+ * contingent employee the additional one for 8, 15, 22 or 27 years of
+ * qualifying service.
+ */
+export type IncrementKind = "annual" | "additional"
+
+export const incrementKindOptions: { value: IncrementKind; label: string }[] = [
+  { value: "annual", label: "Annual increment" },
+  {
+    value: "additional",
+    label: "Additional increment (8, 15, 22, 27 years)",
+  },
+]
+
 /** Whether the employee is on leave on the date of increment. */
 export type LeaveOnDue = "none" | "leave" | "lwa"
 
@@ -101,6 +118,20 @@ export interface IncrementRowForm {
    */
   basisOrder: string
   nonQualifyingDays: string
+  /**
+   * "additional" only counts on a part-time contingent scale; on any other
+   * scale the row is an annual increment.
+   */
+  kind: IncrementKind
+  /** Additional increment: the day qualifying service began. */
+  serviceFrom: string
+  /** Additional increment: "8", "15", "22" or "27"; "" until picked. */
+  serviceYears: string
+  /**
+   * Part-time scales: how many additional increments are part of the pay
+   * above the maximum (they are not stagnation increments). "" is none.
+   */
+  additionalAboveMax: string
   /** On leave on the date of increment. */
   leave: LeaveOnDue
   bar: IncrementBar
@@ -408,6 +439,10 @@ export function emptyRow(): IncrementRowForm {
     lastIncrementDate: "",
     basisOrder: "",
     nonQualifyingDays: "",
+    kind: "annual",
+    serviceFrom: "",
+    serviceYears: "",
+    additionalAboveMax: "",
     leave: "none",
     bar: "none",
     barCleared: false,
@@ -461,18 +496,51 @@ const wholeNumber = (text: string) => {
   return text.trim() !== "" && Number.isInteger(value) ? value : null
 }
 
+/** Whether the row is a part-time additional increment. */
+export function isAdditional(row: IncrementRowForm) {
+  return row.kind === "additional" && Boolean(getScale(row.scaleCode)?.partTime)
+}
+
+/** Whether the row's scale is part-time and its pay above the maximum. */
+export function isAbovePartTimeMax(row: IncrementRowForm) {
+  const scale = getScale(row.scaleCode)
+  const pay = wholeNumber(row.presentPay)
+  return Boolean(scale?.partTime && pay !== null && pay > scale.max)
+}
+
 function rowCalculation(row: IncrementRowForm) {
   const presentPay = wholeNumber(row.presentPay)
   if (!row.scaleCode || presentPay === null || !row.lastIncrementDate) {
     return null
   }
-  return calculateIncrement({
+  const shared = {
     scaleCode: row.scaleCode,
     presentPay,
     lastIncrementDate: row.lastIncrementDate,
     nonQualifyingDays: wholeNumber(row.nonQualifyingDays || "0") ?? -1,
+    additionalAboveMax: isAbovePartTimeMax(row)
+      ? (wholeNumber(row.additionalAboveMax || "0") ?? -1)
+      : 0,
     bar: row.bar,
+  }
+  if (!isAdditional(row)) return calculateIncrement(shared)
+  if (!row.serviceFrom || !row.serviceYears) return null
+  return calculateAdditionalIncrement({
+    ...shared,
+    serviceFrom: row.serviceFrom,
+    years: Number(row.serviceYears),
   })
+}
+
+/**
+ * The day each additional increment's years of service are complete, from
+ * `serviceFrom`, for the picker: [8, "2026-03-15"], ….
+ */
+export function additionalIncrementDates(serviceFrom: string) {
+  if (!isIsoDate(serviceFrom)) return []
+  return additionalIncrementYears.map(
+    (years) => [years, addYears(serviceFrom, years)] as const
+  )
 }
 
 /** Whole years between two ISO dates that fall on the same day of the year. */
@@ -488,11 +556,14 @@ export function rowFigures(row: IncrementRowForm): RowFigures {
   const effectiveFrom = row.effectiveFromOverride || worked?.effectiveFrom || ""
 
   // A changed increment date moves the next one with it, by the same gap
-  // the engine worked out (one year, or two before a fifth stagnation).
+  // the engine worked out (one year, or two before a fifth stagnation). An
+  // additional increment leaves the annual increment date where it is.
   let nextDueFrom = row.nextDueOverride
   if (!nextDueFrom && worked?.nextDueFrom) {
     nextDueFrom =
-      row.effectiveFromOverride && isIsoDate(row.effectiveFromOverride)
+      worked.kind !== "additional" &&
+      row.effectiveFromOverride &&
+      isIsoDate(row.effectiveFromOverride)
         ? addYears(
             row.effectiveFromOverride,
             yearsBetween(worked.effectiveFrom, worked.nextDueFrom)
@@ -524,7 +595,9 @@ const countedFromDateName: Record<CountedFrom, string> = {
  */
 export function caseNotes(row: IncrementRowForm): string[] {
   const notes: string[] = []
-  if (row.countedFrom === "joining") {
+  if (isAdditional(row)) {
+    // The year of the annual increment is not what is counted.
+  } else if (row.countedFrom === "joining") {
     notes.push(
       "First increment: due one year after joining, drawn from the first day of that month."
     )
@@ -558,6 +631,10 @@ const calculationField: Record<IncrementErrorCode, RowField> = {
   "no-more-increments": "presentPay",
   "bad-date": "lastIncrementDate",
   "bad-days": "nonQualifyingDays",
+  "not-part-time": "scaleCode",
+  "bad-years": "serviceYears",
+  "bad-service-date": "serviceFrom",
+  "bad-additional": "additionalAboveMax",
 }
 
 const penPattern = /^\d{6,7}$/
@@ -601,14 +678,35 @@ export function validateRow(
   if (!getScale(row.scaleCode)) errors.scaleCode = "Pick the scale of pay."
   const pay = payProblem(row.scaleCode, row.presentPay)
   if (pay) errors.presentPay = pay
+  const additional = isAdditional(row)
   if (!row.lastIncrementDate) {
-    errors.lastIncrementDate = `Enter the ${countedFromDateName[row.countedFrom]}.`
+    errors.lastIncrementDate = additional
+      ? "Enter the date of the last annual increment."
+      : `Enter the ${countedFromDateName[row.countedFrom]}.`
   } else if (!isIsoDate(row.lastIncrementDate)) {
     errors.lastIncrementDate = "Not a valid date."
   }
   const days = wholeNumber(row.nonQualifyingDays || "0")
   if (days === null || days < 0) {
     errors.nonQualifyingDays = "Enter zero or a whole number of days."
+  }
+  if (additional) {
+    if (!row.serviceFrom) {
+      errors.serviceFrom = "Enter the date qualifying service began."
+    } else if (!isIsoDate(row.serviceFrom)) {
+      errors.serviceFrom = "Not a valid date."
+    }
+    if (!row.serviceYears) errors.serviceYears = "Pick the years of service."
+  }
+  if (isAbovePartTimeMax(row)) {
+    const count = wholeNumber(row.additionalAboveMax || "0")
+    if (
+      count === null ||
+      count < 0 ||
+      count > additionalIncrementYears.length
+    ) {
+      errors.additionalAboveMax = `Enter 0 to ${additionalIncrementYears.length}.`
+    }
   }
 
   const calculation = rowCalculation(row)
@@ -736,6 +834,8 @@ export function rollRowForward(
     countedFrom: "increment",
     basisOrder: "",
     nonQualifyingDays: "",
+    kind: "annual",
+    serviceYears: "",
     leave: "none",
     bar: "none",
     barCleared: false,
@@ -747,7 +847,9 @@ export function rollRowForward(
   const figures = rowFigures(row)
   if (figures.newPay !== null && figures.effectiveFrom) {
     next.presentPay = String(figures.newPay)
-    next.lastIncrementDate = figures.effectiveFrom
+    // An additional increment leaves the annual increment date as it was.
+    if (!isAdditional(row)) next.lastIncrementDate = figures.effectiveFrom
+    next.additionalAboveMax = String(additionalAboveMaxAfter(row) || "")
   }
 
   if (employee) {
@@ -771,6 +873,21 @@ export function rollRowForward(
     }
   }
   return next
+}
+
+/**
+ * Additional increments in the pay above the maximum once the row's
+ * increment is drawn: one more when an additional increment is drawn at or
+ * above the maximum.
+ */
+function additionalAboveMaxAfter(row: IncrementRowForm) {
+  const before = isAbovePartTimeMax(row)
+    ? (wholeNumber(row.additionalAboveMax || "0") ?? 0)
+    : 0
+  const scale = getScale(row.scaleCode)
+  const pay = wholeNumber(row.presentPay)
+  const atMax = scale && pay !== null && pay >= scale.max
+  return isAdditional(row) && atMax ? before + 1 : before
 }
 
 /**
@@ -869,7 +986,10 @@ export function employeeUpdate(
   ) {
     next.scaleCode = row.scaleCode
     next.presentPay = figures.newPay
-    next.lastIncrementDate = figures.effectiveFrom
+    // An additional increment leaves the annual increment date as it was.
+    next.lastIncrementDate = isAdditional(row)
+      ? row.lastIncrementDate
+      : figures.effectiveFrom
   }
 
   const changed = JSON.stringify(next) !== JSON.stringify(employee)

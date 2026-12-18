@@ -136,8 +136,15 @@ Built in small steps, like Phase 1.
   cites the order that fixed the pay in the Read list
 - On leave on the date of increment: leave with leave salary is drawn in the
   leave salary (Rules 33(b), 93); LWA draws the increased pay from rejoining
-- Not built yet: the additional increment of part-time staff at 8, 15, 22 and
-  27 years; Time Bound Higher Grade cases (enter the lower-scale increment date)
+- Part-time additional increment on completing 8, 15, 22 and 27 years of
+  qualifying service (para 32(4), Annexure VII item xii): a row can be an
+  "Additional increment" on a part-time scale. It is drawn from the day the
+  years are complete, keeps the annual increment date, and at the maximum is
+  at the last increment's rate without being one of the 3 stagnation
+  increments ("additional increments in the pay above the maximum" keeps
+  count). The order's preamble and ORDER say "annual or additional increment"
+- Not built yet: Time Bound Higher Grade cases (enter the lower-scale
+  increment date)
 
 ### 2.3 Mobile, keyboard, states (done)
 - Phones: tables show their main column alone, with the key details under
@@ -168,6 +175,8 @@ First pass (done), from a sample order of five cases in both languages:
   "1-ാം" prints a dotted circle; the leave note uses shorter words
 - With more than one paper read, the preamble names the pay revision order
   by number: "read as paper 1 above" / "സൂചന (1)-ലെ"
+- Promotion and re-fixation notes cite the order that fixed the pay:
+  "…, vide paper 2 read above" / "സൂചന (2) പ്രകാരം …"
 
 Next: notes from real cases.
 

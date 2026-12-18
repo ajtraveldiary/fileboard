@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import { addDays, addYears, formatDate, isIsoDate } from "@/lib/dates"
 import {
+  calculateAdditionalIncrement,
   calculateIncrement,
   isValidPay,
+  type AdditionalIncrementInput,
   type IncrementInput,
   type IncrementResult,
 } from "@/lib/increment"
@@ -181,6 +183,118 @@ describe("part-time contingent scales", () => {
   })
 })
 
+describe("part-time additional increments (8, 15, 22, 27 years)", () => {
+  const input: AdditionalIncrementInput = {
+    scaleCode: "PT3",
+    presentPay: 14500,
+    serviceFrom: "2018-03-15",
+    years: 8,
+    lastIncrementDate: "2025-06-01",
+  }
+
+  function additional(overrides: Partial<AdditionalIncrementInput> = {}) {
+    const result = calculateAdditionalIncrement({ ...input, ...overrides })
+    if (!result.ok) throw new Error(result.message)
+    return result
+  }
+
+  function additionalError(overrides: Partial<AdditionalIncrementInput>) {
+    const result = calculateAdditionalIncrement({ ...input, ...overrides })
+    return result.ok ? null : result.code
+  }
+
+  it("gives the next stage from the day the years are complete", () => {
+    expect(additional()).toMatchObject({
+      kind: "additional",
+      newPay: 14830,
+      effectiveFrom: "2026-03-15",
+      dateChanged: false,
+      // The annual increment keeps its date.
+      nextDueFrom: "2026-06-01",
+    })
+  })
+
+  it("puts the date back by non-qualifying days", () => {
+    expect(additional({ nonQualifyingDays: 10 })).toMatchObject({
+      effectiveFrom: "2026-03-25",
+      dateChanged: true,
+    })
+  })
+
+  it("notes an annual increment that is due first", () => {
+    const result = additional({ lastIncrementDate: "2025-01-01" })
+    expect(result.nextDueFrom).toBe("2026-01-01")
+    expect(result.notes.join(" ")).toMatch(/sanction it separately/)
+  })
+
+  it("is at the rate of the last increment at the maximum, not a stagnation one", () => {
+    const result = additional({ presentPay: 18940, years: 15 })
+    expect(result).toMatchObject({ newPay: 19300, stagnationNumber: null })
+    // The next annual increment is still the first stagnation increment.
+    const next = ok({
+      scaleCode: "PT3",
+      presentPay: 19300,
+      lastIncrementDate: "2026-06-01",
+      additionalAboveMax: 1,
+    })
+    expect(next).toMatchObject({ stagnationNumber: 1, newPay: 19660 })
+  })
+
+  it("is still given after the three stagnation increments", () => {
+    expect(additional({ presentPay: 20020, years: 22 }).newPay).toBe(20380)
+    expect(
+      errorCode({
+        scaleCode: "PT3",
+        presentPay: 20380,
+        lastIncrementDate: "2026-06-01",
+        additionalAboveMax: 1,
+      })
+    ).toBe("no-more-increments")
+    expect(
+      additionalError({ presentPay: 20380 + 3 * 360, additionalAboveMax: 4 })
+    ).toBe("no-more-increments")
+  })
+
+  it("leaves additional increments out of the stagnation count", () => {
+    const result = ok({
+      scaleCode: "PT3",
+      presentPay: 19660,
+      lastIncrementDate: "2025-06-01",
+      additionalAboveMax: 1,
+    })
+    expect(result).toMatchObject({ stagnationNumber: 2, newPay: 20020 })
+    expect(result.nextDueFrom).toBe("2028-06-01")
+  })
+
+  it("asks how many additional increments when the pay is above three stagnation", () => {
+    const result = calculateIncrement({
+      scaleCode: "PT3",
+      presentPay: 20380,
+      lastIncrementDate: "2025-06-01",
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.message).toMatch(/additional increments/)
+  })
+
+  it("is for part-time scales only", () => {
+    expect(additionalError({ scaleCode: "S7", presentPay: 31100 })).toBe(
+      "not-part-time"
+    )
+    expect(
+      errorCode({ ...base, presentPay: 50200, additionalAboveMax: 1 })
+    ).toBe("not-part-time")
+  })
+
+  it("rejects bad input", () => {
+    expect(additionalError({ years: 10 })).toBe("bad-years")
+    expect(additionalError({ serviceFrom: "" })).toBe("bad-service-date")
+    expect(additionalError({ lastIncrementDate: "" })).toBe("bad-date")
+    expect(additionalError({ presentPay: 18940, additionalAboveMax: 1 })).toBe(
+      "bad-additional"
+    )
+  })
+})
+
 describe("problems", () => {
   it("rejects pay that is not a stage", () => {
     const result = calculateIncrement({ ...base, presentPay: 23500 })
@@ -231,5 +345,8 @@ describe("isValidPay", () => {
     expect(isValidPay("S1", 23500)).toBe(false)
     expect(isValidPay("S2", 23000)).toBe(false)
     expect(isValidPay("S99", 23000)).toBe(false)
+    // Part-time: three stagnation and four additional increments at most.
+    expect(isValidPay("PT3", 18940 + 7 * 360)).toBe(true)
+    expect(isValidPay("PT3", 18940 + 8 * 360)).toBe(false)
   })
 })

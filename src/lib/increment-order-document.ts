@@ -23,6 +23,7 @@ import {
 } from "@/lib/doc-blocks"
 import {
   defaultReferences,
+  isAdditional,
   orderFileNumber,
   rowFigures,
   type CountedFrom,
@@ -31,6 +32,12 @@ import {
   type LeaveOnDue,
 } from "@/lib/increment-order"
 import { formatRupees, getScale } from "@/lib/pay-scales"
+
+/**
+ * Which increments the order sanctions: annual ones, part-time additional
+ * ones (8, 15, 22, 27 years), or both.
+ */
+type Kinds = "annual" | "additional" | "both"
 
 interface Wording {
   proceedingsOf: (designation: Inline, place: Inline) => InlineText
@@ -43,9 +50,14 @@ interface Wording {
    * `paper` is the number of the pay revision order in the "Read" list, or
    * null when it is the only paper (or not in the list).
    */
-  preamble: (one: boolean, female: boolean, paper: number | null) => string
+  preamble: (
+    one: boolean,
+    female: boolean,
+    paper: number | null,
+    kinds: Kinds
+  ) => string
   orderHeading: string
-  order: (one: boolean, female: boolean) => string
+  order: (one: boolean, female: boolean, kinds: Kinds) => string
   copyTo: string
   /** Body text: Malayalam is left-aligned, since its long words leave wide
    * gaps in justified lines. */
@@ -53,11 +65,16 @@ interface Wording {
   columns: TableColumn[]
   title: { male: string; female: string }
   stagnation: (n: number) => string
+  /** A part-time additional increment for `years` of qualifying service. */
+  additional: (years: number) => string
   postponed: (days: number) => string
-  /** The first increment after joining, promotion or re-fixation on `date`. */
+  /**
+   * The first increment after joining, promotion or re-fixation on `date`;
+   * `cite` points to the order that fixed the pay in the "Read" list.
+   */
   countedFrom: Record<
     Exclude<CountedFrom, "increment">,
-    (date: string) => string
+    (date: string, cite: Cite | null) => string
   >
   leave: Record<Exclude<LeaveOnDue, "none">, string>
   /** "Part-time Cat. I", under a part-time scale. */
@@ -98,17 +115,18 @@ const wording: Record<DocumentLanguage, Wording> = {
     read: "Read:",
     no: "No. ",
     dated: "Dated: ",
-    preamble: (one, _female, paper) => {
+    preamble: (one, _female, paper, kinds) => {
       const read = paper ? `read as paper ${paper} above` : "read above"
+      const increment = incrementEn[kinds]
       return one
-        ? `The employee of this office named below has completed the qualifying service for the annual increment in the scale of pay revised as per the Government Order ${read}.`
-        : `The employees of this office named below have completed the qualifying service for the annual increment in the scales of pay revised as per the Government Order ${read}.`
+        ? `The employee of this office named below has completed the qualifying service for ${increment} in the scale of pay revised as per the Government Order ${read}.`
+        : `The employees of this office named below have completed the qualifying service for ${increment} in the scales of pay revised as per the Government Order ${read}.`
     },
     orderHeading: "ORDER",
-    order: (one) =>
+    order: (one, _female, kinds) =>
       one
-        ? "Sanction is hereby accorded to the employee named below to draw the annual increment as shown against the name, from the date noted."
-        : "Sanction is hereby accorded to the employees named below to draw the annual increment as shown against each, from the dates noted.",
+        ? `Sanction is hereby accorded to the employee named below to draw ${incrementEn[kinds]} as shown against the name, from the date noted.`
+        : `Sanction is hereby accorded to the employees named below to draw ${incrementEn[kinds]} as shown against each, from the dates noted.`,
     copyTo: "Copy to:",
     bodyAlign: "justify",
     columns: [
@@ -122,13 +140,16 @@ const wording: Record<DocumentLanguage, Wording> = {
     ],
     title: { male: "Sri.", female: "Smt." },
     stagnation: (n) => `Stagnation increment No. ${n}`,
+    additional: (years) =>
+      `Additional increment on completing ${years} years of qualifying service; the date of annual increment is unchanged`,
     postponed: (days) =>
       `Postponed by ${days} non-qualifying day${days === 1 ? "" : "s"}`,
     countedFrom: {
       joining: (date) => `First increment after joining service on ${date}`,
-      promotion: (date) => `First increment after promotion on ${date}`,
-      refixation: (date) =>
-        `First increment after re-fixation of pay on ${date} under Rule 28A, Part I KSR`,
+      promotion: (date, cite) =>
+        `First increment after promotion on ${date}${videEn(cite)}`,
+      refixation: (date, cite) =>
+        `First increment after re-fixation of pay on ${date} under Rule 28A, Part I KSR${videEn(cite)}`,
     },
     leave: {
       leave: "Falls due during leave; to be drawn in the leave salary",
@@ -161,17 +182,18 @@ const wording: Record<DocumentLanguage, Wording> = {
     read: "സൂചന:",
     no: "നം. ",
     dated: "തീയതി: ",
-    preamble: (one, female, paper) => {
+    preamble: (one, female, paper, kinds) => {
       const read = paper ? `സൂചന (${paper})-ലെ` : "സൂചനയിലെ"
+      const increment = forIncrementMl[kinds]
       return one
-        ? `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരി" : "ജീവനക്കാരൻ"} വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
-        : `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലുകളിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ജീവനക്കാർ വാർഷിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
+        ? `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരി" : "ജീവനക്കാരൻ"} ${increment} യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
+        : `${read} സർക്കാർ ഉത്തരവ് പ്രകാരം പരിഷ്കരിച്ച ശമ്പള സ്കെയിലുകളിൽ, ഈ ഓഫീസിലെ താഴെ പേര് പറയുന്ന ജീവനക്കാർ ${increment} യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയിരിക്കുന്നു.`
     },
     orderHeading: "ഉത്തരവ്",
-    order: (one, female) =>
+    order: (one, female, kinds) =>
       one
-        ? `താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരിക്ക്" : "ജീവനക്കാരന്"} പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവാകുന്നു.`
-        : "താഴെ പേര് പറയുന്ന ജീവനക്കാർക്ക് ഓരോരുത്തരുടെയും പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ വാർഷിക ഇൻക്രിമെന്റ് അനുവദിച്ച് ഉത്തരവാകുന്നു.",
+        ? `താഴെ പേര് പറയുന്ന ${female ? "ജീവനക്കാരിക്ക്" : "ജീവനക്കാരന്"} പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ ${incrementMl[kinds]} അനുവദിച്ച് ഉത്തരവാകുന്നു.`
+        : `താഴെ പേര് പറയുന്ന ജീവനക്കാർക്ക് ഓരോരുത്തരുടെയും പേരിനു നേരെ കാണിച്ചിരിക്കുന്ന തീയതി മുതൽ ${incrementMl[kinds]} അനുവദിച്ച് ഉത്തരവാകുന്നു.`,
     copyTo: "പകർപ്പ്:",
     bodyAlign: "left",
     columns: [
@@ -187,12 +209,15 @@ const wording: Record<DocumentLanguage, Wording> = {
     // "1-ാം" puts the vowel sign after a hyphen, which prints as a dotted
     // circle: the ordinal is written in words.
     stagnation: (n) => `${mlOrdinals[n - 1] ?? `${n}-ആം`} സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
+    additional: (years) =>
+      `${years} വർഷത്തെ യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയതിനുള്ള അധിക ഇൻക്രിമെന്റ്; വാർഷിക ഇൻക്രിമെന്റ് തീയതിക്ക് മാറ്റമില്ല`,
     postponed: (days) => `യോഗ്യതയില്ലാത്ത ${days} ദിവസം കാരണം മാറ്റിവച്ചു`,
     countedFrom: {
       joining: (date) => `${date}-ൽ സർവീസിൽ പ്രവേശിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
-      promotion: (date) => `${date}-ലെ സ്ഥാനക്കയറ്റത്തിന് ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
-      refixation: (date) =>
-        `കെ.എസ്.ആർ. ഭാഗം I ചട്ടം 28A പ്രകാരം ${date}-ൽ ശമ്പളം പുനർനിർണ്ണയിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
+      promotion: (date, cite) =>
+        `${videMl(cite)}${date}-ലെ സ്ഥാനക്കയറ്റത്തിന് ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
+      refixation: (date, cite) =>
+        `${videMl(cite)}കെ.എസ്.ആർ. ഭാഗം I ചട്ടം 28A അനുസരിച്ച് ${date}-ൽ ശമ്പളം പുനർനിർണ്ണയിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
     },
     leave: {
       leave: "അവധിക്കാലത്ത് അർഹമാകുന്നത്; അവധി ശമ്പളത്തിൽ ലഭിക്കും",
@@ -213,6 +238,54 @@ const wording: Record<DocumentLanguage, Wording> = {
       pay: "ശമ്പളം",
     },
   },
+}
+
+const incrementEn: Record<Kinds, string> = {
+  annual: "the annual increment",
+  additional: "the additional increment for years of service",
+  both: "the annual or additional increment",
+}
+
+const incrementMl: Record<Kinds, string> = {
+  annual: "വാർഷിക ഇൻക്രിമെന്റ്",
+  additional: "അധിക ഇൻക്രിമെന്റ്",
+  both: "വാർഷിക / അധിക ഇൻക്രിമെന്റ്",
+}
+
+/** "For the increment", in the preamble. */
+const forIncrementMl: Record<Kinds, string> = {
+  annual: "വാർഷിക ഇൻക്രിമെന്റിനുള്ള",
+  additional: "അധിക ഇൻക്രിമെന്റിനുള്ള",
+  both: "വാർഷിക / അധിക ഇൻക്രിമെന്റിനുള്ള",
+}
+
+/** Which increments the order's rows sanction. */
+function orderKinds(form: IncrementOrderForm): Kinds {
+  const additional = form.rows.filter(isAdditional).length
+  if (additional === 0) return "annual"
+  return additional === form.rows.length ? "additional" : "both"
+}
+
+/** Where the order that fixed the pay is in the "Read" list. */
+interface Cite {
+  /** Its number in the list, from 1. */
+  paper: number
+  /** How many papers the list has. */
+  of: number
+}
+
+/** ", vide paper 2 read above", after the note. */
+function videEn(cite: Cite | null) {
+  if (!cite) return ""
+  return cite.of > 1
+    ? `, vide paper ${cite.paper} read above`
+    : ", vide the order read above"
+}
+
+/** "സൂചന (2) പ്രകാരം ", before the note. */
+function videMl(cite: Cite | null) {
+  if (!cite) return ""
+  return cite.of > 1 ? `സൂചന (${cite.paper}) പ്രകാരം ` : "സൂചന പ്രകാരം "
 }
 
 /** "First" to "fifth": at most five stagnation increments are allowed. */
@@ -239,9 +312,16 @@ function payOrGap(text: string | number | null, gap: string): Inline {
  * worked-out ones (stagnation, postponement) are left out once the clerk
  * changes the figures; the case ones (promotion, leave) always show.
  */
-function remarks(row: IncrementRowForm, words: Wording): InlineText[] {
+function remarks(
+  row: IncrementRowForm,
+  words: Wording,
+  references: string[]
+): InlineText[] {
   const { calculation, overridden } = rowFigures(row)
   const lines: InlineText[] = []
+  if (isAdditional(row) && row.serviceYears) {
+    lines.push([`(${words.additional(Number(row.serviceYears))})`])
+  }
   if (calculation?.ok && !overridden) {
     if (calculation.kind === "stagnation" && calculation.stagnationNumber) {
       lines.push([`(${words.stagnation(calculation.stagnationNumber)})`])
@@ -251,9 +331,18 @@ function remarks(row: IncrementRowForm, words: Wording): InlineText[] {
       lines.push([`(${words.postponed(days)})`])
     }
   }
-  if (row.countedFrom !== "increment" && isIsoDate(row.lastIncrementDate)) {
+  if (
+    !isAdditional(row) &&
+    row.countedFrom !== "increment" &&
+    isIsoDate(row.lastIncrementDate)
+  ) {
     const date = formatDate(row.lastIncrementDate)
-    lines.push([`(${words.countedFrom[row.countedFrom](date)})`])
+    const index =
+      row.countedFrom === "joining"
+        ? -1
+        : references.indexOf(row.basisOrder.trim())
+    const cite = index >= 0 ? { paper: index + 1, of: references.length } : null
+    lines.push([`(${words.countedFrom[row.countedFrom](date, cite)})`])
   }
   if (row.leave !== "none") lines.push([`(${words.leave[row.leave]})`])
   return lines
@@ -282,7 +371,10 @@ export function readList(form: IncrementOrderForm): string[] {
   }
   form.references.forEach(add)
   for (const row of form.rows) {
-    if (row.countedFrom === "promotion" || row.countedFrom === "refixation") {
+    if (
+      !isAdditional(row) &&
+      (row.countedFrom === "promotion" || row.countedFrom === "refixation")
+    ) {
       add(row.basisOrder)
     }
   }
@@ -292,7 +384,8 @@ export function readList(form: IncrementOrderForm): string[] {
 function employeeRow(
   row: IncrementRowForm,
   index: number,
-  language: DocumentLanguage
+  language: DocumentLanguage,
+  references: string[]
 ): InlineText[][] {
   const words = wording[language]
   const figures = rowFigures(row)
@@ -304,7 +397,7 @@ function employeeRow(
       [title, boldOrMissing(row.name[language], words.gaps.name)],
       [orMissing(row.designation[language], words.gaps.designation)],
       ["PEN: ", orMissing(row.pen, words.gaps.pen)],
-      ...remarks(row, words),
+      ...remarks(row, words, references),
     ],
     scaleCell(row, words),
     [[payOrGap(row.presentPay, words.gaps.pay)]],
@@ -329,6 +422,7 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
   const { office, officer } = form
   const one = form.rows.length === 1
   const female = one && form.rows[0].gender === "female"
+  const kinds = orderKinds(form)
 
   const officeName = orMissing(office.name[language], gaps.office)
   const place = orMissing(office.place[language], gaps.place)
@@ -398,7 +492,7 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
     },
     {
       type: "paragraph",
-      content: [words.preamble(one, female, paper)],
+      content: [words.preamble(one, female, paper, kinds)],
       align: words.bodyAlign,
       indentFirstLine: true,
       spaceBefore: 1,
@@ -413,7 +507,7 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
     },
     {
       type: "paragraph",
-      content: [words.order(one, female)],
+      content: [words.order(one, female, kinds)],
       align: words.bodyAlign,
       indentFirstLine: true,
       spaceBefore: 0.5,
@@ -426,7 +520,9 @@ export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
       ...column,
       width: columnWidths[index],
     })),
-    rows: form.rows.map((row, index) => employeeRow(row, index, language)),
+    rows: form.rows.map((row, index) =>
+      employeeRow(row, index, language, references)
+    ),
     spaceBefore: 0.5,
   })
 

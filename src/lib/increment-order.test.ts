@@ -9,6 +9,7 @@ import {
   duplicateIncrementOrder,
   emptyRow,
   employeeUpdate,
+  isAdditional,
   isDueBy,
   isNewOffice,
   isNewOfficer,
@@ -690,5 +691,94 @@ describe("notDueUntil", () => {
 
   it("is empty when the figures are not known yet", () => {
     expect(notDueUntil(row({ presentPay: "" }), "2026-05-20")).toBe("")
+  })
+})
+
+describe("part-time additional increment rows", () => {
+  const additionalRow = (overrides: Partial<IncrementRowForm> = {}) =>
+    row({
+      scaleCode: "PT3",
+      presentPay: "14500",
+      kind: "additional",
+      serviceFrom: "2018-03-15",
+      serviceYears: "8",
+      ...overrides,
+    })
+
+  it("works out the additional increment and keeps the annual date", () => {
+    const figures = rowFigures(additionalRow())
+    expect(figures).toMatchObject({
+      newPay: 14830,
+      effectiveFrom: "2026-03-15",
+      nextDueFrom: "2026-06-01",
+    })
+    // A changed date does not move the annual increment.
+    expect(
+      rowFigures(additionalRow({ effectiveFromOverride: "2026-04-01" }))
+        .nextDueFrom
+    ).toBe("2026-06-01")
+  })
+
+  it("is an annual increment on a full-time scale", () => {
+    const fullTime = row({ kind: "additional", serviceYears: "8" })
+    expect(isAdditional(fullTime)).toBe(false)
+    expect(rowFigures(fullTime).newPay).toBe(32000)
+  })
+
+  it("asks for the date service began and the years", () => {
+    const errors = validateRow(
+      additionalRow({ serviceFrom: "", serviceYears: "" }),
+      "en"
+    )
+    expect(errors.serviceFrom).toBeDefined()
+    expect(errors.serviceYears).toBeDefined()
+    expect(validateRow(additionalRow(), "en")).toEqual({})
+  })
+
+  it("asks how many additional increments are above the maximum", () => {
+    const above = row({ scaleCode: "PT3", presentPay: "20380" })
+    expect(validateRow(above, "en").presentPay).toMatch(/additional/)
+    expect(validateRow({ ...above, additionalAboveMax: "2" }, "en")).toEqual({})
+    expect(
+      validateRow({ ...above, additionalAboveMax: "5" }, "en")
+        .additionalAboveMax
+    ).toBeDefined()
+  })
+
+  it("leaves the employee's annual increment date as it was", () => {
+    const employee: Employee = {
+      id: "e1",
+      pen: "123456",
+      name: { en: "Anitha K. R.", ml: "" },
+      designation: { en: "Part-time Sweeper", ml: "" },
+      gender: "female",
+      dateOfBirth: "",
+      scaleCode: "PT3",
+      presentPay: 14500,
+      lastIncrementDate: "2025-06-01",
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const update = employeeUpdate(employee, additionalRow(), 1)
+    expect(update).toMatchObject({
+      presentPay: 14830,
+      lastIncrementDate: "2025-06-01",
+    })
+  })
+
+  it("rolls forward to the next annual increment", () => {
+    const next = rollRowForward(additionalRow())
+    expect(next).toMatchObject({
+      kind: "annual",
+      presentPay: "14830",
+      lastIncrementDate: "2025-06-01",
+      additionalAboveMax: "",
+    })
+    const atMax = rollRowForward(additionalRow({ presentPay: "18940" }))
+    expect(atMax).toMatchObject({
+      presentPay: "19300",
+      additionalAboveMax: "1",
+    })
+    expect(rowFigures(atMax).newPay).toBe(19660)
   })
 })
