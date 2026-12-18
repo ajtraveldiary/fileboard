@@ -138,16 +138,14 @@ function signedBy(form: ProceedingsForm) {
 }
 
 /**
- * The top of the order: the heading, the office's address (when it has
- * one), (Present: …), Subject, the `references` as the Read list (left out
- * when empty), and No. / Date.
+ * The top of the order: the heading, (Present: …), Subject, the
+ * `references` as the Read list (left out when empty), and No. / Date.
  */
 export function proceedingsHead(
   form: ProceedingsForm,
   references: string[]
 ): DocBlock[] {
-  const { language, office } = form
-  const words = wording[language]
+  const words = wording[form.language]
   const { gaps } = words
   const officer = signedBy(form)
 
@@ -159,10 +157,6 @@ export function proceedingsHead(
       align: "center",
       bold: true,
     }))
-  const address = office.address[language].trim()
-  for (const line of address.split("\n").filter((text) => text.trim())) {
-    blocks.push({ type: "paragraph", content: [line.trim()], align: "center" })
-  }
 
   blocks.push(
     {

@@ -103,8 +103,6 @@ describe("the increment order document", () => {
     expect(model.blocks.map((block) => block.type)).toEqual([
       "paragraph", // proceedings of
       "paragraph", // office
-      "paragraph", // address line 1
-      "paragraph", // address line 2
       "paragraph", // present
       "labelled", // subject
       "labelled", // read
@@ -115,11 +113,9 @@ describe("the increment order document", () => {
       "signature",
       "list", // copy to
     ])
-    expect(texts(model).slice(0, 5)).toEqual([
+    expect(texts(model).slice(0, 3)).toEqual([
       "PROCEEDINGS OF THE DISTRICT MEDICAL OFFICER (HEALTH),",
       "DISTRICT MEDICAL OFFICE (HEALTH), PALAKKAD",
-      "Civil Station",
-      "Palakkad",
       "(Present: Dr. A. B. Kumar)",
     ])
     const fileLine = find(model, "split-line")
@@ -129,7 +125,7 @@ describe("the increment order document", () => {
     expect(read.type === "labelled" && read.items.map(plainText)).toEqual([
       "Service Book of the incumbent and SPARK records.",
     ])
-    expect(texts(model).slice(5)).toEqual([
+    expect(texts(model).slice(3)).toEqual([
       "The undermentioned employee working at District Medical Office (Health), Palakkad has completed the requisite qualifying service for drawing the annual increment. In the circumstances, sanction is hereby accorded for the release of annual increment to the incumbent as detailed below:",
       "Necessary entries in this regard shall be recorded in the Service Book of the incumbent and updated in SPARK forthwith.",
     ])

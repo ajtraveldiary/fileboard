@@ -232,23 +232,6 @@ export function ProceedingsDetails({
                 }
               />
             </div>
-            <TextField
-              id="order-office-address"
-              label="Address"
-              description="Printed under the office name, one line each. Leave empty if not needed."
-              lang={lang}
-              multiline
-              rows={2}
-              value={office.address[lang]}
-              onChange={(event) =>
-                patch({
-                  office: {
-                    ...office,
-                    address: withText(office.address, lang, event.target.value),
-                  },
-                })
-              }
-            />
             {isNewOffice(form, profile) && (
               <ToProfileTick
                 id="order-office-to-profile"
