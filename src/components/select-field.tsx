@@ -1,12 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 
-import { FieldTitle } from "@/components/text-field"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
+import { FieldHelp, FieldTitle, helpId } from "@/components/text-field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Select,
   SelectContent,
@@ -43,7 +38,7 @@ export function SelectControl<T extends string>({
   onValueChange: (value: T | "") => void
 } & Pick<
   ComponentProps<typeof SelectTrigger>,
-  "size" | "className" | "aria-label"
+  "size" | "className" | "aria-label" | "aria-describedby"
 >) {
   const options: { value: T | null; label: string }[] = placeholder
     ? [{ value: null, label: placeholder }, ...items]
@@ -106,14 +101,11 @@ export function SelectField<T extends string>({
         id={id}
         invalid={!!error}
         className={triggerClassName}
+        aria-describedby={error || description ? helpId(id) : undefined}
         {...control}
       />
       {children}
-      {error ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        description && <FieldDescription>{description}</FieldDescription>
-      )}
+      <FieldHelp id={id} error={error} description={description} />
     </Field>
   )
 }

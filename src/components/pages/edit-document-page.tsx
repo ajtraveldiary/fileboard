@@ -21,6 +21,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { saveErrorText } from "@/lib/app-errors"
 import type { OfficeProfile, SavedDocument } from "@/lib/db"
 import { countMissing, type DocModel } from "@/lib/doc-blocks"
@@ -150,6 +151,7 @@ function DocumentTextEditor({
   }
 
   const edited = dirty || document.edited !== undefined
+  usePageTitle("Edit text")
 
   return (
     <>

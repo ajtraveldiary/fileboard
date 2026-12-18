@@ -7,13 +7,8 @@ import {
   AutocompleteItem,
   AutocompleteList,
 } from "@/components/reui/autocomplete"
-import { FieldTitle } from "@/components/text-field"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
+import { FieldHelp, FieldTitle, helpId } from "@/components/text-field"
+import { Field, FieldLabel } from "@/components/ui/field"
 
 /** A saved entry offered under a type-or-pick box. */
 export interface Suggestion<T> {
@@ -44,6 +39,7 @@ export function SuggestInput<T>({
   placeholder,
   inputMode,
   "aria-label": ariaLabel,
+  "aria-describedby": describedBy,
 }: {
   id?: string
   value: string
@@ -56,6 +52,7 @@ export function SuggestInput<T>({
   placeholder?: string
   inputMode?: "text" | "numeric"
   "aria-label"?: string
+  "aria-describedby"?: string
 }) {
   // The entry under the pointer or keyboard, so a pick of one of two
   // entries with the same text gets the right one.
@@ -89,6 +86,7 @@ export function SuggestInput<T>({
         placeholder={placeholder}
         inputMode={inputMode}
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         aria-required={required}
         autoComplete="off"
@@ -137,12 +135,14 @@ export function SuggestField<T>({
       <FieldLabel htmlFor={id}>
         <FieldTitle required={required}>{label}</FieldTitle>
       </FieldLabel>
-      <SuggestInput id={id} invalid={!!error} required={required} {...input} />
-      {error ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        description && <FieldDescription>{description}</FieldDescription>
-      )}
+      <SuggestInput
+        id={id}
+        invalid={!!error}
+        required={required}
+        aria-describedby={error || description ? helpId(id) : undefined}
+        {...input}
+      />
+      <FieldHelp id={id} error={error} description={description} />
     </Field>
   )
 }

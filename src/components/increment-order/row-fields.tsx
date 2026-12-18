@@ -5,7 +5,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { SelectField } from "@/components/select-field"
 import { SuggestField, type Suggestion } from "@/components/suggest-field"
-import { FieldTitle, TextField } from "@/components/text-field"
+import {
+  FieldHelp,
+  FieldTitle,
+  helpId,
+  TextField,
+} from "@/components/text-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -30,6 +35,7 @@ import { incrementBars } from "@/lib/increment"
 import {
   additionalIncrementDates,
   caseNotes,
+  citesBasisOrder,
   countedFromOptions,
   incrementKindOptions,
   isAbovePartTimeMax,
@@ -167,7 +173,9 @@ function FiguresPanel({ row }: { row: IncrementRowForm }) {
       <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
         {isAdditional(row)
           ? "Enter the scale, present pay, last annual increment, the date service began and the years of service to work out the new pay."
-          : "Enter the scale, present pay and last increment to work out the new pay."}
+          : row.countedFrom === "higherGrade"
+            ? "Enter the grade scale, the pay fixed in it, the date of the higher grade and the last increment in the lower scale to work out the new pay."
+            : "Enter the scale, present pay and last increment to work out the new pay."}
       </p>
     )
   }
@@ -285,6 +293,7 @@ export function RowFields({
     countedFromOptions[0]
   const partTime = Boolean(getScale(form.scaleCode)?.partTime)
   const additional = isAdditional(form)
+  const higherGrade = !additional && form.countedFrom === "higherGrade"
   const yearItems = additionalIncrementDates(form.serviceFrom)
   const serviceYearItems = (
     yearItems.length > 0
@@ -393,9 +402,12 @@ export function RowFields({
               placeholder="31,100"
               value={form.presentPay}
               invalid={!!errors.presentPay}
+              aria-describedby={
+                errors.presentPay ? helpId("row-pay") : undefined
+              }
               onValueChange={(value) => set("presentPay", value)}
             />
-            {errors.presentPay && <FieldError>{errors.presentPay}</FieldError>}
+            <FieldHelp id="row-pay" error={errors.presentPay} />
           </Field>
           {isAbovePartTimeMax(form) && (
             <Field
@@ -411,17 +423,14 @@ export function RowFields({
                 placeholder="0"
                 value={form.additionalAboveMax}
                 invalid={!!errors.additionalAboveMax}
+                aria-describedby={helpId("row-additional-above-max")}
                 onValueChange={(value) => set("additionalAboveMax", value)}
               />
-              {errors.additionalAboveMax ? (
-                <FieldError>{errors.additionalAboveMax}</FieldError>
-              ) : (
-                <FieldDescription>
-                  How many of the increments above the maximum were additional
-                  increments (8, 15, 22, 27 years). They are not counted among
-                  the 3 stagnation increments.
-                </FieldDescription>
-              )}
+              <FieldHelp
+                id="row-additional-above-max"
+                error={errors.additionalAboveMax}
+                description="How many of the increments above the maximum were additional increments (8, 15, 22, 27 years). They are not counted among the 3 stagnation increments."
+              />
             </Field>
           )}
           {partTime && (
@@ -468,45 +477,89 @@ export function RowFields({
               onValueChange={(value) => {
                 if (!value) return
                 set("countedFrom", value)
-                if (value === "increment" || value === "joining") {
-                  set("basisOrder", "")
+                if (!citesBasisOrder(value)) set("basisOrder", "")
+                if (value !== "higherGrade") {
+                  set("higherGradeDate", "")
+                  set("higherGradeOneYear", false)
                 }
               }}
             />
           )}
-          <TextField
-            id="row-last-increment"
-            label={additional ? "Last annual increment" : countedFrom.dateLabel}
-            required
-            type="date"
-            description={
-              additional
-                ? "The additional increment does not change it; the next annual increment counts from it."
-                : undefined
-            }
-            value={form.lastIncrementDate}
-            error={errors.lastIncrementDate}
-            onChange={(event) => set("lastIncrementDate", event.target.value)}
-          />
-          {!additional &&
-            (form.countedFrom === "promotion" ||
-              form.countedFrom === "refixation") && (
-              <TextField
-                id="row-basis-order"
-                label="Order that fixed the pay"
-                className="sm:col-span-2"
-                lang={language}
-                autoComplete="off"
-                placeholder={
-                  language === "ml"
-                    ? "നടപടിക്രമം നം. … തീയതി …"
-                    : "Proceedings No. A1-123/2026 dated 02.03.2026"
+          {higherGrade && (
+            <TextField
+              id="row-higher-grade-date"
+              label="Date of higher grade"
+              required
+              type="date"
+              value={form.higherGradeDate}
+              error={errors.higherGradeDate}
+              onChange={(event) => set("higherGradeDate", event.target.value)}
+            />
+          )}
+          {!(higherGrade && form.higherGradeOneYear) && (
+            <TextField
+              id="row-last-increment"
+              label={
+                additional ? "Last annual increment" : countedFrom.dateLabel
+              }
+              required
+              type="date"
+              description={
+                additional
+                  ? "The additional increment does not change it; the next annual increment counts from it."
+                  : higherGrade
+                    ? "The next increment in the grade scale falls on the date it would have in the lower scale."
+                    : undefined
+              }
+              value={form.lastIncrementDate}
+              error={errors.lastIncrementDate}
+              onChange={(event) => set("lastIncrementDate", event.target.value)}
+            />
+          )}
+          {higherGrade && (
+            <Field orientation="horizontal" className="sm:col-span-2">
+              <Checkbox
+                id="row-higher-grade-one-year"
+                checked={form.higherGradeOneYear}
+                onCheckedChange={(checked) =>
+                  set("higherGradeOneYear", checked === true)
                 }
-                description="Optional. Printed in the Read list of the order."
-                value={form.basisOrder}
-                onChange={(event) => set("basisOrder", event.target.value)}
               />
-            )}
+              <FieldContent>
+                <FieldLabel
+                  htmlFor="row-higher-grade-one-year"
+                  className="font-normal"
+                >
+                  Fixation gave more than two increments
+                </FieldLabel>
+                <FieldDescription>
+                  The next increment then comes one year after the higher grade
+                  (Annexure VI para 14, 11th Pay Revision).
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          )}
+          {!additional && citesBasisOrder(form.countedFrom) && (
+            <TextField
+              id="row-basis-order"
+              label={
+                higherGrade
+                  ? "Order sanctioning the higher grade"
+                  : "Order that fixed the pay"
+              }
+              className="sm:col-span-2"
+              lang={language}
+              autoComplete="off"
+              placeholder={
+                language === "ml"
+                  ? "നടപടിക്രമം നം. … തീയതി …"
+                  : "Proceedings No. A1-123/2026 dated 02.03.2026"
+              }
+              description="Optional. Printed in the Read list of the order."
+              value={form.basisOrder}
+              onChange={(event) => set("basisOrder", event.target.value)}
+            />
+          )}
           <Field data-invalid={errors.nonQualifyingDays ? true : undefined}>
             <FieldLabel htmlFor="row-days">Non-qualifying days</FieldLabel>
             <NumberInput
@@ -514,17 +567,18 @@ export function RowFields({
               placeholder="0"
               value={form.nonQualifyingDays}
               invalid={!!errors.nonQualifyingDays}
+              aria-describedby={helpId("row-days")}
               onValueChange={(value) => set("nonQualifyingDays", value)}
             />
-            {errors.nonQualifyingDays ? (
-              <FieldError>{errors.nonQualifyingDays}</FieldError>
-            ) : (
-              <FieldDescription>
-                {additional
+            <FieldHelp
+              id="row-days"
+              error={errors.nonQualifyingDays}
+              description={
+                additional
                   ? "Days in the whole service since it began that do not count, such as LWA without a medical certificate. They put the date back day for day."
-                  : "Days that do not count: LWA taken without a medical certificate (Rule 33(b), Part I KSR). Other leave counts."}
-              </FieldDescription>
-            )}
+                  : "Days that do not count: LWA taken without a medical certificate (Rule 33(b), Part I KSR). Other leave counts."
+              }
+            />
           </Field>
           <SelectField
             id="row-leave"
@@ -592,11 +646,12 @@ export function RowFields({
               }
               value={form.newPayOverride}
               invalid={!!errors.newPayOverride}
+              aria-describedby={
+                errors.newPayOverride ? helpId("row-new-pay") : undefined
+              }
               onValueChange={(value) => set("newPayOverride", value)}
             />
-            {errors.newPayOverride && (
-              <FieldError>{errors.newPayOverride}</FieldError>
-            )}
+            <FieldHelp id="row-new-pay" error={errors.newPayOverride} />
           </Field>
           <TextField
             id="row-effective-from"

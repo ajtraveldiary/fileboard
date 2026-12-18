@@ -13,13 +13,13 @@ import {
   FrameTitle,
 } from "@/components/reui/frame"
 import { SelectField } from "@/components/select-field"
-import { FieldTitle, TextField } from "@/components/text-field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+  FieldHelp,
+  FieldTitle,
+  helpId,
+  TextField,
+} from "@/components/text-field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { formatDate } from "@/lib/dates"
 import {
   calculateIncrement,
@@ -63,7 +63,11 @@ function ResultCard({ result }: { result: IncrementResult }) {
   return (
     <Frame>
       <FrameHeader>
-        <FrameTitle className="flex flex-wrap items-center gap-2">
+        <FrameTitle
+          role="heading"
+          aria-level={2}
+          className="flex flex-wrap items-center gap-2"
+        >
           Result
           <Badge variant={result.kind === "regular" ? "secondary" : "info"}>
             {result.kind === "regular"
@@ -120,7 +124,9 @@ function StagesCard({
   return (
     <Frame spacing="sm">
       <FrameHeader>
-        <FrameTitle>Stages of {scale.name}</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Stages of {scale.name}
+        </FrameTitle>
         <FrameDescription className="break-all">
           {scaleText(scale)}
         </FrameDescription>
@@ -184,7 +190,9 @@ export function PayCalculatorPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Frame>
           <FrameHeader>
-            <FrameTitle>Employee</FrameTitle>
+            <FrameTitle role="heading" aria-level={2}>
+              Employee
+            </FrameTitle>
             <FrameDescription>
               The new pay and dates update as you type.
             </FrameDescription>
@@ -233,11 +241,13 @@ export function PayCalculatorPage() {
                   id="non-qualifying"
                   placeholder="0"
                   value={form.nonQualifyingDays}
+                  aria-describedby={helpId("non-qualifying")}
                   onValueChange={(value) => set("nonQualifyingDays", value)}
                 />
-                <FieldDescription>
-                  Days since the last increment that do not count, such as LWA.
-                </FieldDescription>
+                <FieldHelp
+                  id="non-qualifying"
+                  description="Days since the last increment that do not count, such as LWA."
+                />
               </Field>
 
               <SelectField

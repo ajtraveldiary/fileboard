@@ -22,6 +22,7 @@ import {
   type TableColumn,
 } from "@/lib/doc-blocks"
 import {
+  citesBasisOrder,
   defaultReferences,
   isAdditional,
   orderFileNumber,
@@ -73,9 +74,16 @@ interface Wording {
    * `cite` points to the order that fixed the pay in the "Read" list.
    */
   countedFrom: Record<
-    Exclude<CountedFrom, "increment">,
+    Exclude<CountedFrom, "increment" | "higherGrade">,
     (date: string, cite: Cite | null) => string
   >
+  /**
+   * A Time Bound Higher Grade from `date`. `oneYear`: the fixation gave more
+   * than two increments, so the increment comes a year after the grade;
+   * otherwise the increment date in the lower scale stays (Annexure VI
+   * para 14).
+   */
+  higherGrade: (date: string, cite: Cite | null, oneYear: boolean) => string
   leave: Record<Exclude<LeaveOnDue, "none">, string>
   /** "Part-time Cat. I", under a part-time scale. */
   partTime: (category: string) => string
@@ -151,6 +159,12 @@ const wording: Record<DocumentLanguage, Wording> = {
       refixation: (date, cite) =>
         `First increment after re-fixation of pay on ${date} under Rule 28A, Part I KSR${videEn(cite)}`,
     },
+    higherGrade: (date, cite, oneYear) =>
+      `Time Bound Higher Grade from ${date}${videEn(cite)}; ${
+        oneYear
+          ? "increment after one year in the grade"
+          : "increment date unchanged"
+      }`,
     leave: {
       leave: "Falls due during leave; to be drawn in the leave salary",
       lwa: "On leave without allowances; the increased pay to be drawn from the date of rejoining duty",
@@ -219,6 +233,12 @@ const wording: Record<DocumentLanguage, Wording> = {
       refixation: (date, cite) =>
         `${videMl(cite)}കെ.എസ്.ആർ. ഭാഗം I ചട്ടം 28A അനുസരിച്ച് ${date}-ൽ ശമ്പളം പുനർനിർണ്ണയിച്ച ശേഷമുള്ള ആദ്യ ഇൻക്രിമെന്റ്`,
     },
+    higherGrade: (date, cite, oneYear) =>
+      `${videMl(cite)}${date} മുതൽ സമയബന്ധിത ഹയർ ഗ്രേഡ്; ${
+        oneYear
+          ? "ഗ്രേഡിൽ ഒരു വർഷത്തിനു ശേഷം ഇൻക്രിമെന്റ്"
+          : "ഇൻക്രിമെന്റ് തീയതിക്ക് മാറ്റമില്ല"
+      }`,
     leave: {
       leave: "അവധിക്കാലത്ത് അർഹമാകുന്നത്; അവധി ശമ്പളത്തിൽ ലഭിക്കും",
       lwa: "ശൂന്യവേതനാവധിയിൽ; വർദ്ധിച്ച ശമ്പളം ജോലിയിൽ പുനഃപ്രവേശിക്കുന്ന തീയതി മുതൽ ലഭിക്കും",
@@ -331,17 +351,19 @@ function remarks(
       lines.push([`(${words.postponed(days)})`])
     }
   }
-  if (
-    !isAdditional(row) &&
-    row.countedFrom !== "increment" &&
-    isIsoDate(row.lastIncrementDate)
-  ) {
+  const index = citesBasisOrder(row.countedFrom)
+    ? references.indexOf(row.basisOrder.trim())
+    : -1
+  const cite = index >= 0 ? { paper: index + 1, of: references.length } : null
+  if (isAdditional(row) || row.countedFrom === "increment") {
+    // Nothing to note: a plain year from the last increment.
+  } else if (row.countedFrom === "higherGrade") {
+    if (isIsoDate(row.higherGradeDate)) {
+      const date = formatDate(row.higherGradeDate)
+      lines.push([`(${words.higherGrade(date, cite, row.higherGradeOneYear)})`])
+    }
+  } else if (isIsoDate(row.lastIncrementDate)) {
     const date = formatDate(row.lastIncrementDate)
-    const index =
-      row.countedFrom === "joining"
-        ? -1
-        : references.indexOf(row.basisOrder.trim())
-    const cite = index >= 0 ? { paper: index + 1, of: references.length } : null
     lines.push([`(${words.countedFrom[row.countedFrom](date, cite)})`])
   }
   if (row.leave !== "none") lines.push([`(${words.leave[row.leave]})`])
@@ -361,7 +383,7 @@ function scaleCell(row: IncrementRowForm, words: Wording): InlineText[] {
 
 /**
  * The "Read" list: the order's own lines, then the orders that fixed the
- * pay of promoted or re-fixed employees, each once.
+ * pay of promoted, re-fixed or higher grade employees, each once.
  */
 export function readList(form: IncrementOrderForm): string[] {
   const lines: string[] = []
@@ -371,10 +393,7 @@ export function readList(form: IncrementOrderForm): string[] {
   }
   form.references.forEach(add)
   for (const row of form.rows) {
-    if (
-      !isAdditional(row) &&
-      (row.countedFrom === "promotion" || row.countedFrom === "refixation")
-    ) {
+    if (!isAdditional(row) && citesBasisOrder(row.countedFrom)) {
       add(row.basisOrder)
     }
   }

@@ -28,7 +28,9 @@ function ReadinessCard({ profile }: { profile: OfficeProfile | null }) {
   return (
     <Frame spacing="sm">
       <FrameHeader>
-        <FrameTitle>Ready for orders</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Ready for orders
+        </FrameTitle>
         <FrameDescription>
           An order can be made in a language once the default office, the
           default officer and every Copy to line are filled in it.

@@ -20,6 +20,7 @@ export function NumberInput({
   min = 0,
   max,
   step = 1,
+  "aria-describedby": describedBy,
 }: {
   id: string
   value: string
@@ -29,6 +30,8 @@ export function NumberInput({
   min?: number
   max?: number
   step?: number
+  /** The id of the field's error or description (see `helpId`). */
+  "aria-describedby"?: string
 }) {
   return (
     <NumberField
@@ -45,6 +48,7 @@ export function NumberInput({
         <NumberFieldDecrement aria-label="Decrease" />
         <NumberFieldInput
           placeholder={placeholder}
+          aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
         />
         <NumberFieldIncrement aria-label="Increase" />

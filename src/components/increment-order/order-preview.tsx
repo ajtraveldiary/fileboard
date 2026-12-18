@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 
 import { DocView } from "@/components/doc-view"
 import { Badge } from "@/components/reui/badge"
@@ -33,8 +33,12 @@ function useFitScale() {
   return { ref, scale }
 }
 
-/** The order on A4 paper, redrawn as the form changes. */
-export function OrderPreview({ model }: { model: DocModel }) {
+/** The order on A4 paper, redrawn when its model changes. */
+export const OrderPreview = memo(function OrderPreview({
+  model,
+}: {
+  model: DocModel
+}) {
   const gaps = countMissing(model)
   const { ref, scale } = useFitScale()
 
@@ -43,7 +47,9 @@ export function OrderPreview({ model }: { model: DocModel }) {
       <FrameHeader>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-col">
-            <FrameTitle>Preview</FrameTitle>
+            <FrameTitle role="heading" aria-level={2}>
+              Preview
+            </FrameTitle>
             <FrameDescription>
               A4, as the order will print. Changes show as you type.
             </FrameDescription>
@@ -66,4 +72,4 @@ export function OrderPreview({ model }: { model: DocModel }) {
       </FramePanel>
     </Frame>
   )
-}
+})

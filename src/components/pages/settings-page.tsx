@@ -52,7 +52,9 @@ function LocalDataCard() {
   return (
     <Frame>
       <FrameHeader>
-        <FrameTitle>Local data</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Local data
+        </FrameTitle>
         <FrameDescription>
           Everything is stored in this browser. Nothing is sent to a server.
         </FrameDescription>
@@ -112,7 +114,9 @@ function PersistenceCard() {
   return (
     <Frame>
       <FrameHeader>
-        <FrameTitle>Keep data safe</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Keep data safe
+        </FrameTitle>
         <FrameDescription>
           Browsers may clear site data when the disk is full. Protection asks
           the browser to keep FileBoard's data.
@@ -146,7 +150,9 @@ function PrintCheckCard() {
   return (
     <Frame>
       <FrameHeader>
-        <FrameTitle>Fonts and printing</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Fonts and printing
+        </FrameTitle>
         <FrameDescription>
           A sample A4 page in English and Malayalam, to check fonts and print
           margins.

@@ -161,7 +161,9 @@ export function OrderDetails({
   return (
     <Frame>
       <FrameHeader>
-        <FrameTitle>Order</FrameTitle>
+        <FrameTitle role="heading" aria-level={2}>
+          Order
+        </FrameTitle>
         <FrameDescription>
           {nothingSaved
             ? "Type the office and the officer who signs. Add them in Office profile to pick them next time."

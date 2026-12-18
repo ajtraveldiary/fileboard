@@ -9,7 +9,15 @@ import {
   RotateCcw,
   Save,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   useBlocker,
   useLocation,
@@ -107,6 +115,15 @@ function notDueText(rows: IncrementRowForm[]) {
   }
   return `${rows.length} employees are`
 }
+
+/** What Download → PDF (or Ctrl+P) prints, drawn again only when it changes. */
+const PrintCopy = memo(function PrintCopy({ model }: { model: DocModel }) {
+  return (
+    <div className="hidden print:block">
+      <DocView model={model} />
+    </div>
+  )
+})
 
 function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
   return (
@@ -217,8 +234,15 @@ function OrderEditor({
   const unkept = dirty && formJson !== downloadedJson
   const fresh =
     !documentId && copiedFrom === undefined && !dirty && form.rows.length === 0
-  // Text edited by hand is what prints, until it is rebuilt from the form.
-  const model = edited ?? incrementOrderDocument(form)
+  // The page is drawn from a copy of the form that may lag a keystroke
+  // behind: React draws it after the form, so typing in a long order does
+  // not wait for the A4 page. Text edited by hand is what prints, until it
+  // is rebuilt from the form.
+  const pageForm = useDeferredValue(form)
+  const model = useMemo(
+    () => edited ?? incrementOrderDocument(pageForm),
+    [edited, pageForm]
+  )
   const notDue = form.rows.filter((row) => notDueUntil(row, form.orderDate))
 
   const blocker = useBlocker(
@@ -564,9 +588,7 @@ function OrderEditor({
       </div>
 
       {/* What "Download → PDF" (or Ctrl+P) prints: the order alone. */}
-      <div className="hidden print:block">
-        <DocView model={model} />
-      </div>
+      <PrintCopy model={model} />
 
       <LeaveDialog blocker={blocker} />
       <StartOverDialog

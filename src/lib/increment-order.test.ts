@@ -571,6 +571,65 @@ describe("counted from and leave", () => {
   })
 })
 
+describe("Time Bound Higher Grade rows", () => {
+  // Pay fixed in the grade scale 31100-66800 on 15.10.2025; the last
+  // increment in the lower scale was drawn from 01.06.2025.
+  const graded = (overrides: Partial<IncrementRowForm> = {}) =>
+    row({
+      countedFrom: "higherGrade",
+      lastIncrementDate: "2025-06-01",
+      higherGradeDate: "2025-10-15",
+      basisOrder: "Proceedings No. A1-70/2025 dated 20.10.2025",
+      ...overrides,
+    })
+
+  it("draws the increment on its date in the lower scale", () => {
+    const figures = rowFigures(graded())
+    expect(figures.effectiveFrom).toBe("2026-06-01")
+    expect(figures.newPay).toBe(32000)
+    expect(validateRow(graded(), "en")).toEqual({})
+    expect(caseNotes(graded())[0]).toMatch(/lower scale.*para 14/)
+  })
+
+  it("counts a year from the grade when fixation gave more than two increments", () => {
+    const oneYear = graded({ higherGradeOneYear: true, lastIncrementDate: "" })
+    expect(rowFigures(oneYear).effectiveFrom).toBe("2026-10-01")
+    // The last increment in the lower scale is then not asked for.
+    expect(validateRow(oneYear, "en")).toEqual({})
+  })
+
+  it("checks the date of the higher grade", () => {
+    expect(
+      validateRow(graded({ higherGradeDate: "" }), "en").higherGradeDate
+    ).toBe("Enter the date of the higher grade.")
+    expect(
+      validateRow(graded({ higherGradeDate: "2025-05-20" }), "en")
+        .higherGradeDate
+    ).toMatch(/after the last increment/)
+    expect(
+      validateRow(graded({ higherGradeDate: "2026-06-01" }), "en")
+        .higherGradeDate
+    ).toMatch(/due on 01\.06\.2026 in the lower scale comes first/)
+    expect(
+      validateRow(
+        graded({ higherGradeOneYear: true, higherGradeDate: "" }),
+        "en"
+      ).higherGradeDate
+    ).toBe("Enter the date of the higher grade.")
+  })
+
+  it("rolls forward to a plain increment and saves the new date", () => {
+    const rolled = rollRowForward(graded({ higherGradeOneYear: true }))
+    expect(rolled).toMatchObject({
+      countedFrom: "increment",
+      higherGradeDate: "",
+      higherGradeOneYear: false,
+      presentPay: "32000",
+      lastIncrementDate: "2026-10-01",
+    })
+  })
+})
+
 describe("picking and starting over", () => {
   it("fills a row from a picked employee in the same place", () => {
     const typed = row({ key: "r9", nonQualifyingDays: "5", pen: "999999" })

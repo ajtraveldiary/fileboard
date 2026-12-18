@@ -143,8 +143,14 @@ Built in small steps, like Phase 1.
   at the last increment's rate without being one of the 3 stagnation
   increments ("additional increments in the pay above the maximum" keeps
   count). The order's preamble and ORDER say "annual or additional increment"
-- Not built yet: Time Bound Higher Grade cases (enter the lower-scale
-  increment date)
+- Time Bound Higher Grade (Annexure VI para 14): "Year counted from" can be
+  the higher grade. The row takes the grade scale, the pay fixed in it, the
+  date of the grade and the last increment in the lower scale; the
+  increment keeps its date in the lower scale. If the fixation gave more
+  than two increments (a tick), it comes one year after the grade instead.
+  The grade must fall after the last lower-scale increment and before the
+  next one. The order notes "Time Bound Higher Grade from …; increment
+  date unchanged" and cites the order granting the grade in the Read list
 
 ### 2.3 Mobile, keyboard, states (done)
 - Phones: tables show their main column alone, with the key details under
@@ -178,9 +184,28 @@ First pass (done), from a sample order of five cases in both languages:
 - Promotion and re-fixation notes cite the order that fixed the pay:
   "…, vide paper 2 read above" / "സൂചന (2) പ്രകാരം …"
 
+Second pass (done), from a sample order with a higher grade, a promotion
+and leave, in both languages:
+- The higher grade note is kept short, like the additional increment's
+  ("increment date unchanged" / "ഇൻക്രിമെന്റ് തീയതിക്ക് മാറ്റമില്ല"), so the
+  name column stays compact
+
 Next: notes from real cases.
 
-### 2.5 Performance + accessibility pass
+### 2.5 Performance + accessibility pass (done)
+- Typing in a long order: each row's pay is worked out once per change,
+  the employee table is not redrawn when other fields change, and the A4
+  preview is drawn just after the keystroke instead of before it. With 60
+  employees, a keystroke went from about 60 ms to about 22 ms (dev build)
+- Pages were already loaded only when opened, and the Word library only on
+  download; the first visit loads about 240 KB of scripts (compressed)
+- "Skip to content" link as the first Tab stop; after a link opens another
+  page, the keyboard starts on that page
+- Each page names the browser tab ("Employees · FileBoard")
+- Section titles (Order, Employees, Preview, …) are headings, so screen
+  readers can jump between them
+- Field hints and errors are read out with their input
+  (`aria-describedby`)
 
 **Done when:** you are happy to hand it to other offices.
 

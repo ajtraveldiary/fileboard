@@ -64,11 +64,14 @@ export function TextField({
 } & ComponentProps<typeof Input> &
   Pick<ComponentProps<typeof Textarea>, "rows">) {
   const invalid = !!error
+  // The error or description is read out with the input.
+  const describedBy = error || description ? helpId(id) : undefined
   let control: ReactNode
   if (multiline) {
     control = (
       <Textarea
         id={id}
+        aria-describedby={describedBy}
         aria-invalid={invalid}
         aria-required={required}
         lang={props.lang}
@@ -90,6 +93,7 @@ export function TextField({
         )}
         <InputGroupInput
           id={id}
+          aria-describedby={describedBy}
           aria-invalid={invalid}
           aria-required={required}
           {...props}
@@ -105,6 +109,7 @@ export function TextField({
     control = (
       <Input
         id={id}
+        aria-describedby={describedBy}
         aria-invalid={invalid}
         aria-required={required}
         {...props}
@@ -118,11 +123,30 @@ export function TextField({
         <FieldTitle required={required}>{label}</FieldTitle>
       </FieldLabel>
       {control}
-      {error ? (
-        <FieldError>{error}</FieldError>
-      ) : (
-        description && <FieldDescription>{description}</FieldDescription>
-      )}
+      <FieldHelp id={id} error={error} description={description} />
     </Field>
   )
+}
+
+/** The id of a field's error or description, for `aria-describedby`. */
+export function helpId(id: string) {
+  return `${id}-help`
+}
+
+/**
+ * The error under a field, or else its description, with the id the field's
+ * input points to with `aria-describedby` (see `helpId`).
+ */
+export function FieldHelp({
+  id,
+  error,
+  description,
+}: {
+  id: string
+  error?: string
+  description?: ReactNode
+}) {
+  if (error) return <FieldError id={helpId(id)}>{error}</FieldError>
+  if (!description) return null
+  return <FieldDescription id={helpId(id)}>{description}</FieldDescription>
 }

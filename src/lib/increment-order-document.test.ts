@@ -301,6 +301,31 @@ describe("special cases in the order", () => {
     expect(cellText(find(none, "table"), 0, 1)).toMatch(/on 01\.05\.2025\)$/)
   })
 
+  it("notes a Time Bound Higher Grade and cites the order granting it", () => {
+    const basis = "Proceedings No. A1-70/2025 dated 20.10.2025"
+    const graded = row({
+      countedFrom: "higherGrade",
+      lastIncrementDate: "2025-06-01",
+      higherGradeDate: "2025-10-15",
+      basisOrder: basis,
+    })
+    const en = incrementOrderDocument(order({ rows: [graded] }))
+    expect(cellText(find(en, "table"), 0, 1)).toMatch(
+      /\(Time Bound Higher Grade from 15\.10\.2025, vide paper 2 read above; increment date unchanged\)$/
+    )
+    const read = en.blocks.filter((block) => block.type === "labelled")[1]
+    expect(read.type === "labelled" && read.items.map(plainText)).toContain(
+      basis
+    )
+
+    const ml = incrementOrderDocument(
+      order({ rows: [{ ...graded, higherGradeOneYear: true }] }, "ml")
+    )
+    expect(cellText(find(ml, "table"), 0, 1)).toMatch(
+      /\(സൂചന \(2\) പ്രകാരം 15\.10\.2025 മുതൽ സമയബന്ധിത ഹയർ ഗ്രേഡ്; ഗ്രേഡിൽ ഒരു വർഷത്തിനു ശേഷം/
+    )
+  })
+
   it("notes leave on the date of increment, even with own figures", () => {
     const table = find(
       incrementOrderDocument(

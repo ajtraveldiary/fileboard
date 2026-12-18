@@ -21,7 +21,12 @@ import {
 } from "@/components/record-table"
 import { SelectField } from "@/components/select-field"
 import { EmployeeTableSkeleton } from "@/components/skeletons"
-import { FieldTitle, TextField } from "@/components/text-field"
+import {
+  FieldHelp,
+  FieldTitle,
+  helpId,
+  TextField,
+} from "@/components/text-field"
 import { DataGridColumnHeader } from "@/components/reui/data-grid/data-grid-column-header"
 import {
   createFilterQuery,
@@ -690,11 +695,12 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                     placeholder="31,100"
                     value={form.presentPay}
                     invalid={!!errors.presentPay}
+                    aria-describedby={
+                      errors.presentPay ? helpId("employee-pay") : undefined
+                    }
                     onValueChange={(value) => set("presentPay", value)}
                   />
-                  {errors.presentPay && (
-                    <FieldError>{errors.presentPay}</FieldError>
-                  )}
+                  <FieldHelp id="employee-pay" error={errors.presentPay} />
                 </Field>
                 <TextField
                   id="employee-last-increment"

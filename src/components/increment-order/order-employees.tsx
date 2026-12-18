@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { useTable } from "@tanstack/react-table"
 import { Trash2, UserPen, Users } from "lucide-react"
-import { useMemo, useState } from "react"
+import { memo, useMemo, useState } from "react"
 
 import { PickEmployeesDialog } from "@/components/increment-order/pick-employees-dialog"
 import { RowFields } from "@/components/increment-order/row-fields"
@@ -255,9 +255,10 @@ function columns(
 
 /**
  * The employees of the order: picked from the list or typed in. Click a row
- * to fill in or change its details.
+ * to fill in or change its details. Typing elsewhere in the order leaves the
+ * table as it is, so it is not drawn again.
  */
-export function OrderEmployees({
+export const OrderEmployees = memo(function OrderEmployees({
   rows,
   onChange,
   language,
@@ -356,7 +357,9 @@ export function OrderEmployees({
           <FrameHeader className="gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-col">
-                <FrameTitle>Employees</FrameTitle>
+                <FrameTitle role="heading" aria-level={2}>
+                  Employees
+                </FrameTitle>
                 <FrameDescription>
                   {rows.length === 0
                     ? "Click a row to fill in or change its details."
@@ -447,4 +450,4 @@ export function OrderEmployees({
       </EditDialog>
     </>
   )
-}
+})

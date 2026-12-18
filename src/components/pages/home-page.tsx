@@ -57,7 +57,9 @@ export function HomePage() {
             className="w-full"
           >
             <FrameHeader>
-              <FrameTitle>{category}</FrameTitle>
+              <FrameTitle role="heading" aria-level={2}>
+                {category}
+              </FrameTitle>
             </FrameHeader>
             <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
               {documentTypes

@@ -4,7 +4,13 @@
  * order with the employee details it collected written back to the list.
  */
 
-import { addYears, isIsoDate, lastOfMonth, todayIso } from "@/lib/dates"
+import {
+  addYears,
+  formatDate,
+  isIsoDate,
+  lastOfMonth,
+  todayIso,
+} from "@/lib/dates"
 import {
   db,
   type BilingualText,
@@ -46,7 +52,8 @@ import { currentPayRevision, getScale } from "@/lib/pay-scales"
 export const incrementOrderType = "annual-increment"
 
 /** What the year of service for the increment is counted from. */
-export type CountedFrom = "increment" | "joining" | "promotion" | "refixation"
+export type CountedFrom =
+  "increment" | "joining" | "promotion" | "refixation" | "higherGrade"
 
 export const countedFromOptions: {
   value: CountedFrom
@@ -70,7 +77,21 @@ export const countedFromOptions: {
     label: "Re-fixation of pay (Rule 28A option)",
     dateLabel: "Date of re-fixation",
   },
+  {
+    value: "higherGrade",
+    label: "Time Bound Higher Grade (Annexure VI)",
+    dateLabel: "Last increment in the lower scale",
+  },
 ]
+
+/** Rows whose pay was fixed by an order cited in the "Read" list. */
+export function citesBasisOrder(countedFrom: CountedFrom) {
+  return (
+    countedFrom === "promotion" ||
+    countedFrom === "refixation" ||
+    countedFrom === "higherGrade"
+  )
+}
 
 /**
  * Which increment a row sanctions: the annual one, or for a part-time
@@ -110,13 +131,24 @@ export interface IncrementRowForm {
   presentPay: string
   /** What `lastIncrementDate` is the date of. */
   countedFrom: CountedFrom
-  /** Date the last increment was drawn from, or of joining or promotion. */
+  /**
+   * Date the last increment was drawn from, or of joining or promotion. For a
+   * Time Bound Higher Grade, the last increment in the lower scale.
+   */
   lastIncrementDate: string
   /**
-   * The order that fixed or re-fixed the pay, for promotion and re-fixation
-   * rows; printed in the "Read" list. Optional.
+   * The order that fixed or re-fixed the pay, for promotion, re-fixation and
+   * higher grade rows; printed in the "Read" list. Optional.
    */
   basisOrder: string
+  /** Time Bound Higher Grade: the date the grade took effect. */
+  higherGradeDate: string
+  /**
+   * Time Bound Higher Grade: fixation gave more than two increments, so the
+   * next increment comes one year after the grade, not on the date it would
+   * have come in the lower scale (Annexure VI para 14).
+   */
+  higherGradeOneYear: boolean
   nonQualifyingDays: string
   /**
    * "additional" only counts on a part-time contingent scale; on any other
@@ -438,6 +470,8 @@ export function emptyRow(): IncrementRowForm {
     countedFrom: "increment",
     lastIncrementDate: "",
     basisOrder: "",
+    higherGradeDate: "",
+    higherGradeOneYear: false,
     nonQualifyingDays: "",
     kind: "annual",
     serviceFrom: "",
@@ -508,15 +542,56 @@ export function isAbovePartTimeMax(row: IncrementRowForm) {
   return Boolean(scale?.partTime && pay !== null && pay > scale.max)
 }
 
+/**
+ * Whether a higher grade row counts its year from the grade itself: the
+ * fixation gave more than two increments.
+ */
+function oneYearAfterGrade(row: IncrementRowForm) {
+  return (
+    !isAdditional(row) &&
+    row.countedFrom === "higherGrade" &&
+    row.higherGradeOneYear
+  )
+}
+
+/**
+ * The date the year of service is counted from: the last increment (or
+ * joining, promotion, re-fixation), the last increment in the lower scale
+ * for a higher grade, or the grade itself when its fixation gave more than
+ * two increments.
+ */
+export function countedFromDate(row: IncrementRowForm) {
+  return oneYearAfterGrade(row) ? row.higherGradeDate : row.lastIncrementDate
+}
+
+/**
+ * Worked-out increments by row. Rows are never changed in place (each edit
+ * makes a new row), so one worked out stays right for as long as its row
+ * lives. The order form asks for each row's figures several times on every
+ * keystroke: the table, the checks, the preview.
+ */
+const calculations = new WeakMap<
+  IncrementRowForm,
+  IncrementResult | IncrementError | null
+>()
+
 function rowCalculation(row: IncrementRowForm) {
+  if (calculations.has(row)) return calculations.get(row)!
+  const calculation = workOutRow(row)
+  calculations.set(row, calculation)
+  return calculation
+}
+
+function workOutRow(row: IncrementRowForm) {
   const presentPay = wholeNumber(row.presentPay)
-  if (!row.scaleCode || presentPay === null || !row.lastIncrementDate) {
+  const from = countedFromDate(row)
+  if (!row.scaleCode || presentPay === null || !from) {
     return null
   }
   const shared = {
     scaleCode: row.scaleCode,
     presentPay,
-    lastIncrementDate: row.lastIncrementDate,
+    lastIncrementDate: from,
     nonQualifyingDays: wholeNumber(row.nonQualifyingDays || "0") ?? -1,
     additionalAboveMax: isAbovePartTimeMax(row)
       ? (wholeNumber(row.additionalAboveMax || "0") ?? -1)
@@ -587,6 +662,7 @@ const countedFromDateName: Record<CountedFrom, string> = {
   joining: "date of joining",
   promotion: "date of promotion",
   refixation: "date of re-fixation of pay",
+  higherGrade: "date of the last increment in the lower scale",
 }
 
 /**
@@ -609,6 +685,12 @@ export function caseNotes(row: IncrementRowForm): string[] {
     notes.push(
       "The increment falls due one year from the date the pay was re-fixed under Rule 28A, Part I KSR."
     )
+  } else if (row.countedFrom === "higherGrade") {
+    notes.push(
+      row.higherGradeOneYear
+        ? "Time Bound Higher Grade whose fixation gave more than two increments: the next increment is drawn on completing one year in the grade scale (Annexure VI para 14, 11th Pay Revision)."
+        : "Time Bound Higher Grade: the pay is fixed under Rule 28A with one notional increment, and the next increment in the grade scale is drawn on the date it would have been drawn in the lower scale (Annexure VI para 14, 11th Pay Revision). Pick the grade scale and the pay fixed in it."
+    )
   }
   if (row.leave === "leave") {
     notes.push(
@@ -620,6 +702,27 @@ export function caseNotes(row: IncrementRowForm): string[] {
     )
   }
   return notes
+}
+
+/**
+ * What is wrong with a higher grade row's date of grade, or null. The grade
+ * comes after the last increment in the lower scale and before the next one
+ * would have fallen due: one due on or before the grade is drawn first, in
+ * the lower scale.
+ */
+function higherGradeProblem(row: IncrementRowForm): string | null {
+  const grade = row.higherGradeDate
+  if (!grade) return "Enter the date of the higher grade."
+  if (!isIsoDate(grade)) return "Not a valid date."
+  if (row.higherGradeOneYear || !isIsoDate(row.lastIncrementDate)) return null
+  if (grade < row.lastIncrementDate) {
+    return "The higher grade comes after the last increment in the lower scale."
+  }
+  const calculation = rowCalculation(row)
+  if (calculation?.ok && grade >= calculation.dueOn) {
+    return `The increment due on ${formatDate(calculation.dueOn)} in the lower scale comes first: enter it as the last increment, with the pay fixed in the grade scale.`
+  }
+  return null
 }
 
 /** Which field an engine error belongs to. */
@@ -679,12 +782,19 @@ export function validateRow(
   const pay = payProblem(row.scaleCode, row.presentPay)
   if (pay) errors.presentPay = pay
   const additional = isAdditional(row)
-  if (!row.lastIncrementDate) {
+  const higherGrade = !additional && row.countedFrom === "higherGrade"
+  if (oneYearAfterGrade(row)) {
+    // The last increment in the lower scale is not needed.
+  } else if (!row.lastIncrementDate) {
     errors.lastIncrementDate = additional
       ? "Enter the date of the last annual increment."
       : `Enter the ${countedFromDateName[row.countedFrom]}.`
   } else if (!isIsoDate(row.lastIncrementDate)) {
     errors.lastIncrementDate = "Not a valid date."
+  }
+  if (higherGrade) {
+    const problem = higherGradeProblem(row)
+    if (problem) errors.higherGradeDate = problem
   }
   const days = wholeNumber(row.nonQualifyingDays || "0")
   if (days === null || days < 0) {
@@ -711,7 +821,11 @@ export function validateRow(
 
   const calculation = rowCalculation(row)
   if (calculation && !calculation.ok) {
-    errors[calculationField[calculation.code]] ??= calculation.message
+    const field =
+      calculation.code === "bad-date" && oneYearAfterGrade(row)
+        ? "higherGradeDate"
+        : calculationField[calculation.code]
+    errors[field] ??= calculation.message
   }
 
   if (row.bar !== "none" && !row.barCleared) {
@@ -833,6 +947,8 @@ export function rollRowForward(
     // Next year's increment counts from this one, on duty unless told.
     countedFrom: "increment",
     basisOrder: "",
+    higherGradeDate: "",
+    higherGradeOneYear: false,
     nonQualifyingDays: "",
     kind: "annual",
     serviceYears: "",
