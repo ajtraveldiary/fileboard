@@ -1,8 +1,9 @@
-import { CalendarCheck, Search, Users } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Search, Users } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
 import { Badge } from "@/components/reui/badge"
+import { IconTile } from "@/components/reui/icon-tile"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -14,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { IconTile } from "@/components/reui/icon-tile"
 import {
   Empty,
   EmptyDescription,
@@ -28,70 +28,50 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { formatDate } from "@/lib/dates"
 import type { Employee } from "@/lib/db"
-import { displayText, nextIncrement } from "@/lib/employees"
-import { isDueBy } from "@/lib/increment-order"
+import { displayText, employeeMatches } from "@/lib/employees"
 
-const monthFormat = new Intl.DateTimeFormat("en-IN", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-})
-
-/** "Dec 2026" for an ISO date. */
-function monthName(iso: string) {
-  return monthFormat.format(new Date(`${iso}T00:00:00Z`))
-}
-
-function DueBadge({ employee, dueBy }: { employee: Employee; dueBy: string }) {
-  const next = nextIncrement(employee)
-  if (next === null) {
-    return <Badge variant="outline">Pay details missing</Badge>
-  }
-  if (!next.ok) return <Badge variant="outline">No increment</Badge>
-  return (
-    <Badge
-      variant={isDueBy(employee, dueBy) ? "warning-light" : "outline"}
-      className="tabular-nums"
-    >
-      Due {formatDate(next.effectiveFrom)}
-    </Badge>
-  )
+/** A button that ticks a group of employees at once. */
+export interface QuickPick {
+  icon: ReactNode
+  /** The button's text, given how many it would tick. */
+  label: (count: number) => string
+  /** Whether an employee is in the group. */
+  includes: (employee: Employee) => boolean
 }
 
 function PickList({
   employees,
-  inOrder,
-  dueBy,
+  taken,
+  documentName,
+  status,
+  quickPick,
   onAdd,
 }: {
   employees: Employee[]
-  inOrder: Set<string>
-  dueBy: string
+  taken: Set<string>
+  documentName: string
+  status?: (employee: Employee) => ReactNode
+  quickPick?: QuickPick
   onAdd: (employees: Employee[]) => void
 }) {
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
 
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/)
-    return employees.filter((employee) => {
-      const text = [
-        employee.pen,
-        employee.name.en,
-        employee.name.ml,
-        employee.designation.en,
-        employee.designation.ml,
-      ]
-        .join(" ")
-        .toLowerCase()
-      return words.every((word) => text.includes(word))
-    })
-  }, [employees, query])
+  const shown = useMemo(
+    () => employees.filter((employee) => employeeMatches(employee, query)),
+    [employees, query]
+  )
 
-  const due = employees.filter(
-    (employee) => !inOrder.has(employee.id) && isDueBy(employee, dueBy)
+  const group = useMemo(
+    () =>
+      quickPick
+        ? employees.filter(
+            (employee) =>
+              !taken.has(employee.id) && quickPick.includes(employee)
+          )
+        : [],
+    [employees, taken, quickPick]
   )
 
   function toggle(id: string, on: boolean) {
@@ -118,19 +98,21 @@ function PickList({
             onChange={(event) => setQuery(event.target.value)}
           />
         </InputGroup>
-        <Button
-          variant="outline"
-          disabled={due.length === 0}
-          onClick={() =>
-            setPicked(
-              (current) =>
-                new Set([...current, ...due.map((employee) => employee.id)])
-            )
-          }
-        >
-          <CalendarCheck />
-          Pick {due.length} due by {monthName(dueBy)}
-        </Button>
+        {quickPick && (
+          <Button
+            variant="outline"
+            disabled={group.length === 0}
+            onClick={() =>
+              setPicked(
+                (current) =>
+                  new Set([...current, ...group.map((employee) => employee.id)])
+              )
+            }
+          >
+            {quickPick.icon}
+            {quickPick.label(group.length)}
+          </Button>
+        )}
       </div>
 
       <ScrollArea className="h-80 rounded-lg border">
@@ -141,7 +123,7 @@ function PickList({
         ) : (
           <ul className="divide-y">
             {shown.map((employee) => {
-              const already = inOrder.has(employee.id)
+              const already = taken.has(employee.id)
               const id = `pick-${employee.id}`
               return (
                 <li key={employee.id}>
@@ -167,9 +149,9 @@ function PickList({
                       </div>
                     </div>
                     {already ? (
-                      <Badge variant="secondary">In this order</Badge>
+                      <Badge variant="secondary">In this {documentName}</Badge>
                     ) : (
-                      <DueBadge employee={employee} dueBy={dueBy} />
+                      status?.(employee)
                     )}
                   </label>
                 </li>
@@ -195,25 +177,33 @@ function PickList({
 }
 
 /**
- * Picks saved employees to add to the order. "Due by" is the end of the
- * order's month: those whose next increment is drawn by then.
+ * Picks saved employees to add to a document, searched by PEN, name or
+ * designation. Employees already in it show ticked and cannot be picked
+ * again.
  */
 export function PickEmployeesDialog({
   open,
   onOpenChange,
   employees,
-  inOrder,
-  dueBy,
+  taken,
   onAdd,
+  documentName = "order",
+  description,
+  status,
+  quickPick,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   employees: Employee[]
-  /** Ids of employees already in the order. */
-  inOrder: Set<string>
-  /** The order's date. */
-  dueBy: string
+  /** Ids of employees already in the document. */
+  taken: Set<string>
   onAdd: (employees: Employee[]) => void
+  /** What the document is called in the dialog: "In this order". */
+  documentName?: string
+  description: string
+  /** Shown at the end of each employee not yet in, such as a due date. */
+  status?: (employee: Employee) => ReactNode
+  quickPick?: QuickPick
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -222,10 +212,7 @@ export function PickEmployeesDialog({
       <DialogContent className="grid-cols-1 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Pick employees</DialogTitle>
-          <DialogDescription>
-            Their saved details fill the order. Anything missing is asked for in
-            the order and saved back to the list.
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {employees.length === 0 ? (
           <Empty className="border">
@@ -237,7 +224,8 @@ export function PickEmployeesDialog({
               </EmptyMedia>
               <EmptyTitle>No saved employees</EmptyTitle>
               <EmptyDescription>
-                Add them on the Employees page, or type one in for this order.
+                Add them on the Employees page, or type one in for this{" "}
+                {documentName}.
               </EmptyDescription>
             </EmptyHeader>
             <Link
@@ -252,8 +240,10 @@ export function PickEmployeesDialog({
           // starts with none picked.
           <PickList
             employees={employees}
-            inOrder={inOrder}
-            dueBy={dueBy}
+            taken={taken}
+            documentName={documentName}
+            status={status}
+            quickPick={quickPick}
             onAdd={(picked) => {
               onAdd(picked)
               onOpenChange(false)

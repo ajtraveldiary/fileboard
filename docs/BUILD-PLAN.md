@@ -247,9 +247,29 @@ Built in small steps, like Phase 2.
   preview instead of "[officer's designation]"
 - Nothing else changes on screen
 
+### 3.3 Helpers (done)
+- `src/lib/number-words.ts`: whole numbers in words in the Indian system
+  (thousand, lakh, crore) in English and Malayalam, ordinals ("first" /
+  "ഒന്നാം") and amounts ("Rupees Twenty Six Thousand Five Hundred only" /
+  "ഇരുപത്തിയാറായിരത്തി അഞ്ഞൂറ് രൂപ മാത്രം"). The increment order's
+  Malayalam stagnation ordinals now come from here
+- `src/lib/periods.ts`: days in a period with both days counted; years,
+  months and days worked out as on paper (the day after the end less the
+  start, borrowing the days of the month before); months and days only;
+  "from 01.06.2025 to 30.06.2025" / "01.06.2025 മുതൽ 30.06.2025 വരെ"; "1
+  year, 2 months and 5 days" / "1 വർഷം 2 മാസം 5 ദിവസം". `dates.ts` gains
+  `addMonths` and `daysBetween`
+- Employee picker: `DocumentEmployee` in `src/lib/employees.ts` is who a
+  document names (PEN, name, designation, gender, the saved employee, the
+  add-to-list tick), with its checks, the fill-only-what-is-missing write
+  back, and the search. `src/components/employee-picker/` has the Pick
+  employees dialog (a document passes its own badge and quick-pick button,
+  as the increment order does for "Due …" and "Pick N due by …") and the
+  PEN / gender / name / designation fields with type-or-pick. The increment
+  order uses both
+- Nothing changes on screen
+
 ### Next steps
-- 3.3 Helpers: numbers in words (EN + ML), period helpers (from–to, days,
-  months and days), an employee picker any document can use
 - 3.4 Document catalogue page: search and category chips on the home page
 
 ### Original outline

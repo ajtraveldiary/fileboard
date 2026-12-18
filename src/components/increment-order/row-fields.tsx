@@ -1,10 +1,10 @@
 import { CircleAlert, TriangleAlert } from "lucide-react"
 
+import { EmployeeFields } from "@/components/employee-picker/employee-fields"
 import { NumberInput } from "@/components/number-input"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
 import { SelectField } from "@/components/select-field"
-import { SuggestField, type Suggestion } from "@/components/suggest-field"
 import {
   FieldHelp,
   FieldTitle,
@@ -16,21 +16,14 @@ import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldError,
   FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { formatDate } from "@/lib/dates"
-import type {
-  BilingualText,
-  DocumentLanguage,
-  Employee,
-  Gender,
-} from "@/lib/db"
-import { displayText, genders, normalizePen } from "@/lib/employees"
+import type { DocumentLanguage, Employee } from "@/lib/db"
+import type { DocumentEmployee } from "@/lib/employees"
 import { incrementBars } from "@/lib/increment"
 import {
   additionalIncrementDates,
@@ -53,115 +46,10 @@ const scaleItems = getScales().map((scale) => ({
   label: scaleLabel(scale),
 }))
 
-const languageName: Record<DocumentLanguage, string> = {
-  en: "English",
-  ml: "Malayalam",
-}
-
 type SetRow = <K extends keyof IncrementRowForm>(
   key: K,
   value: IncrementRowForm[K]
 ) => void
-
-/**
- * English and Malayalam inputs; the order's language is the required one.
- * With `suggestions`, each is a type-or-pick box.
- */
-function BilingualRowField({
-  id,
-  label,
-  value,
-  error,
-  language,
-  placeholder,
-  onChange,
-  suggestions,
-  onPick,
-}: {
-  id: string
-  label: string
-  value: BilingualText
-  error?: string
-  language: DocumentLanguage
-  placeholder: BilingualText
-  onChange: (value: BilingualText) => void
-  suggestions?: (lang: DocumentLanguage) => Suggestion<Employee>[]
-  onPick?: (employee: Employee) => void
-}) {
-  return (["en", "ml"] as const).map((lang) => {
-    const shared = {
-      id: `${id}-${lang}`,
-      label: `${label} in ${languageName[lang]}`,
-      required: lang === language,
-      lang,
-      placeholder: placeholder[lang],
-      error: lang === language ? error : undefined,
-      className: lang === "en" ? "sm:col-start-1" : undefined,
-    }
-    if (suggestions) {
-      return (
-        <SuggestField
-          key={lang}
-          {...shared}
-          value={value[lang]}
-          suggestions={suggestions(lang)}
-          onPick={onPick}
-          onValueChange={(text) => onChange({ ...value, [lang]: text })}
-        />
-      )
-    }
-    return (
-      <TextField
-        key={lang}
-        {...shared}
-        value={value[lang]}
-        onChange={(event) => onChange({ ...value, [lang]: event.target.value })}
-      />
-    )
-  })
-}
-
-function GenderField({
-  value,
-  error,
-  onChange,
-}: {
-  value: Gender | ""
-  error?: string
-  onChange: (value: Gender) => void
-}) {
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel id="row-gender-label">
-        <FieldTitle required>Gender</FieldTitle>
-      </FieldLabel>
-      <RadioGroup
-        aria-labelledby="row-gender-label"
-        value={value}
-        onValueChange={(next) => onChange(next as Gender)}
-        className="flex h-8 items-center gap-6"
-      >
-        {genders.map((gender) => {
-          const id = `row-gender-${gender.value}`
-          return (
-            <div key={gender.value} className="flex items-center gap-2">
-              <RadioGroupItem
-                id={id}
-                value={gender.value}
-                aria-invalid={!!error}
-              />
-              <Label htmlFor={id} className="font-normal">
-                {gender.label}
-                <span className="text-muted-foreground">({gender.title})</span>
-              </Label>
-            </div>
-          )
-        })}
-      </RadioGroup>
-      {error && <FieldError>{error}</FieldError>}
-    </Field>
-  )
-}
 
 /** The worked-out increment, live as the clerk types. */
 function FiguresPanel({ row }: { row: IncrementRowForm }) {
@@ -260,26 +148,13 @@ export function RowFields({
   /** Ids of employees already in the order's other rows. */
   taken: Set<string>
 }) {
-  const pickable = employees.filter((employee) => !taken.has(employee.id))
-  const penSuggestions: Suggestion<Employee>[] = pickable.map((employee) => ({
-    key: employee.id,
-    text: employee.pen,
-    detail: displayText(employee.name),
-    value: employee,
-  }))
-  const nameSuggestions = (lang: DocumentLanguage): Suggestion<Employee>[] =>
-    pickable
-      .filter((employee) => employee.name[lang].trim())
-      .map((employee) => ({
-        key: employee.id,
-        text: employee.name[lang],
-        detail: employee.pen,
-        value: employee,
-      }))
-  const linked = employees.find((employee) => employee.id === form.employeeId)
-  const pen = normalizePen(form.pen)
-  const inList =
-    linked !== undefined || employees.some((employee) => employee.pen === pen)
+  // The employee's fields are the row's own.
+  function setEmployee<K extends keyof DocumentEmployee>(
+    key: K,
+    value: DocumentEmployee[K]
+  ) {
+    set(key, value as IncrementRowForm[K])
+  }
 
   function pick(employee: Employee) {
     const next = pickedEmployee(form, employee)
@@ -313,71 +188,16 @@ export function RowFields({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SuggestField
-          id="row-pen"
-          label="PEN"
-          required
-          inputMode="numeric"
-          placeholder="123456"
-          value={form.pen}
-          error={errors.pen}
-          suggestions={penSuggestions}
-          onPick={pick}
-          onValueChange={(text) => {
-            set("pen", text)
-            // A new PEN is someone else: no longer the employee picked.
-            if (linked && linked.pen !== normalizePen(text)) {
-              set("employeeId", "")
-            }
-          }}
-        />
-        <GenderField
-          value={form.gender}
-          error={errors.gender}
-          onChange={(value) => set("gender", value)}
-        />
-        <BilingualRowField
-          id="row-name"
-          label="Name"
-          value={form.name}
-          error={errors.name}
-          language={language}
-          placeholder={{ en: "Name in English", ml: "പേര് മലയാളത്തിൽ" }}
-          onChange={(value) => set("name", value)}
-          suggestions={pickable.length > 0 ? nameSuggestions : undefined}
-          onPick={pick}
-        />
-        <BilingualRowField
-          id="row-designation"
-          label="Designation"
-          value={form.designation}
-          error={errors.designation}
-          language={language}
-          placeholder={{
-            en: "Designation in English",
-            ml: "തസ്തിക മലയാളത്തിൽ",
-          }}
-          onChange={(value) => set("designation", value)}
-        />
-        {!inList && (
-          <Field orientation="horizontal" className="sm:col-span-2">
-            <Checkbox
-              id="row-add-to-list"
-              checked={form.addToList}
-              onCheckedChange={(checked) => set("addToList", checked === true)}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor="row-add-to-list" className="font-normal">
-                Add to the employee list
-              </FieldLabel>
-              <FieldDescription>
-                When the order is saved, so you can pick them in later orders.
-              </FieldDescription>
-            </FieldContent>
-          </Field>
-        )}
-      </div>
+      <EmployeeFields
+        idPrefix="row"
+        value={form}
+        set={setEmployee}
+        errors={errors}
+        language={language}
+        employees={employees}
+        taken={taken}
+        onPick={pick}
+      />
 
       <FieldSet className="gap-3">
         <FieldLegend variant="label">Pay</FieldLegend>

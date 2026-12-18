@@ -38,19 +38,35 @@ export function isIsoDate(value: string) {
   return toUtc(value) !== null
 }
 
-/** Same day `years` later; 29 February becomes 28 February. */
-export function addYears(iso: string, years: number) {
+/**
+ * Same day `months` later (or earlier, when negative); a day the month does
+ * not have becomes its last day: 31 January + 1 month is 28 February.
+ */
+export function addMonths(iso: string, months: number) {
   const date = mustParse(iso)
-  const y = date.getUTCFullYear() + years
-  const m = date.getUTCMonth()
+  const target = date.getUTCMonth() + months
+  const y = date.getUTCFullYear() + Math.floor(target / 12)
+  const m = ((target % 12) + 12) % 12
   const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
   return fromUtc(new Date(Date.UTC(y, m, Math.min(date.getUTCDate(), lastDay))))
+}
+
+/** Same day `years` later; 29 February becomes 28 February. */
+export function addYears(iso: string, years: number) {
+  return addMonths(iso, years * 12)
 }
 
 export function addDays(iso: string, days: number) {
   const date = mustParse(iso)
   date.setUTCDate(date.getUTCDate() + days)
   return fromUtc(date)
+}
+
+/** Days from `from` to `to`: 1 for the next day, negative for an earlier one. */
+export function daysBetween(from: string, to: string) {
+  return Math.round(
+    (mustParse(to).getTime() - mustParse(from).getTime()) / 86_400_000
+  )
 }
 
 export function firstOfMonth(iso: string) {

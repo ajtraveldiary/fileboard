@@ -1,9 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { useTable } from "@tanstack/react-table"
-import { Trash2, UserPen, Users } from "lucide-react"
+import { CalendarCheck, Trash2, UserPen, Users } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 
-import { PickEmployeesDialog } from "@/components/increment-order/pick-employees-dialog"
+import {
+  PickEmployeesDialog,
+  type QuickPick,
+} from "@/components/employee-picker/pick-employees-dialog"
 import { RowFields } from "@/components/increment-order/row-fields"
 import {
   EditDialog,
@@ -34,8 +37,10 @@ import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { formatDate } from "@/lib/dates"
 import type { DocumentLanguage, Employee } from "@/lib/db"
+import { nextIncrement } from "@/lib/employees"
 import {
   emptyRow,
+  isDueBy,
   notDueUntil,
   rowFigures,
   rowFromEmployee,
@@ -56,6 +61,43 @@ interface GridRow {
 }
 
 type Columns = ColumnDef<DataGridFeatures, GridRow>[]
+
+const monthFormat = new Intl.DateTimeFormat("en-IN", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+})
+
+/** "Dec 2026" for an ISO date. */
+function monthName(iso: string) {
+  return monthFormat.format(new Date(`${iso}T00:00:00Z`))
+}
+
+/** When a saved employee's next increment is due, in the pick list. */
+function DueBadge({ employee, dueBy }: { employee: Employee; dueBy: string }) {
+  const next = nextIncrement(employee)
+  if (next === null) {
+    return <Badge variant="outline">Pay details missing</Badge>
+  }
+  if (!next.ok) return <Badge variant="outline">No increment</Badge>
+  return (
+    <Badge
+      variant={isDueBy(employee, dueBy) ? "warning-light" : "outline"}
+      className="tabular-nums"
+    >
+      Due {formatDate(next.effectiveFrom)}
+    </Badge>
+  )
+}
+
+/** Ticks those whose next increment is drawn by the end of the order's month. */
+function dueQuickPick(dueBy: string): QuickPick {
+  return {
+    icon: <CalendarCheck />,
+    label: (count) => `Pick ${count} due by ${monthName(dueBy)}`,
+    includes: (employee) => isDueBy(employee, dueBy),
+  }
+}
 
 const muted = "text-xs text-muted-foreground"
 
@@ -408,8 +450,12 @@ export const OrderEmployees = memo(function OrderEmployees({
         open={picking}
         onOpenChange={setPicking}
         employees={employees}
-        inOrder={inOrder}
-        dueBy={orderDate}
+        taken={inOrder}
+        description="Their saved details fill the order. Anything missing is asked for in the order and saved back to the list."
+        status={(employee) => (
+          <DueBadge employee={employee} dueBy={orderDate} />
+        )}
+        quickPick={dueQuickPick(orderDate)}
         onAdd={(picked) => onChange([...rows, ...picked.map(rowFromEmployee)])}
       />
 

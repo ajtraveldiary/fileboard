@@ -5,9 +5,16 @@ import {
   lastOfMonth,
   todayIso,
 } from "@/lib/dates"
-import { db, type BilingualText, type Employee, type Gender } from "@/lib/db"
+import {
+  db,
+  type BilingualText,
+  type DocumentLanguage,
+  type Employee,
+  type Gender,
+} from "@/lib/db"
 import { calculateIncrement, isValidPay } from "@/lib/increment"
 import { formatRupees, getScale } from "@/lib/pay-scales"
+import { languageName } from "@/lib/proceedings"
 
 /**
  * What the employee form collects. Numbers stay text until saved. Adding an
@@ -239,4 +246,122 @@ export function nextIncrement(employee: Employee) {
     presentPay: employee.presentPay,
     lastIncrementDate: employee.lastIncrementDate,
   })
+}
+
+// ---------------------------------------------------------------------------
+// The employee a document is about, picked from the list or typed in.
+
+/**
+ * Who a document names: any order or form about an employee has these, filled
+ * from the employee list or typed in for this document alone.
+ */
+export interface DocumentEmployee {
+  /** The saved employee picked, or "" when typed in. */
+  employeeId: string
+  pen: string
+  name: BilingualText
+  designation: BilingualText
+  gender: Gender | ""
+  /**
+   * Typed in and not in the employee list: add them to it when the document
+   * is saved. Off unless the user ticks it.
+   */
+  addToList: boolean
+}
+
+export type DocumentEmployeeErrors = Partial<
+  Record<"pen" | "name" | "designation" | "gender", string>
+>
+
+export function emptyDocumentEmployee(): DocumentEmployee {
+  return {
+    employeeId: "",
+    pen: "",
+    name: { en: "", ml: "" },
+    designation: { en: "", ml: "" },
+    gender: "",
+    addToList: false,
+  }
+}
+
+/** A saved employee as the one a document names. */
+export function documentEmployee(employee: Employee): DocumentEmployee {
+  return {
+    employeeId: employee.id,
+    pen: employee.pen,
+    name: employee.name,
+    designation: employee.designation,
+    gender: employee.gender,
+    addToList: false,
+  }
+}
+
+/**
+ * Problems with who a document names, in the document's language. `otherPens`
+ * are the PENs of the other employees in the same document.
+ */
+export function validateDocumentEmployee(
+  person: DocumentEmployee,
+  language: DocumentLanguage,
+  otherPens: string[] = []
+): DocumentEmployeeErrors {
+  const errors: DocumentEmployeeErrors = {}
+  const inLanguage = languageName[language]
+
+  const pen = normalizePen(person.pen)
+  if (!pen) errors.pen = "Enter the PEN."
+  else if (!penPattern.test(pen)) errors.pen = "A PEN is 6 or 7 digits."
+  else if (otherPens.some((other) => normalizePen(other) === pen)) {
+    errors.pen = "This PEN is already in the order."
+  }
+
+  if (!person.name[language].trim()) {
+    errors.name = `Enter the name in ${inLanguage}.`
+  }
+  if (!person.designation[language].trim()) {
+    errors.designation = `Enter the designation in ${inLanguage}.`
+  }
+  if (!person.gender) errors.gender = "Pick male or female (Sri or Smt)."
+  return errors
+}
+
+/**
+ * The saved employee with what a document collected filled in where the
+ * list has nothing: names, designations and gender. What is saved is kept.
+ */
+export function withMissingDetails(
+  employee: Employee,
+  entered: DocumentEmployee
+): Employee {
+  const fill = (saved: BilingualText, typed: BilingualText) => ({
+    en: saved.en || typed.en,
+    ml: saved.ml || typed.ml,
+  })
+  return {
+    ...employee,
+    name: fill(employee.name, entered.name),
+    designation: fill(employee.designation, entered.designation),
+    gender: employee.gender || entered.gender,
+  }
+}
+
+/**
+ * Whether every word of `query` is in the employee's PEN, names or
+ * designations, in either language, case ignored.
+ */
+export function employeeMatches(employee: Employee, query: string) {
+  const text = [
+    employee.pen,
+    employee.name.en,
+    employee.name.ml,
+    employee.designation.en,
+    employee.designation.ml,
+  ]
+    .join(" ")
+    .toLowerCase()
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word))
 }

@@ -13,14 +13,21 @@ import {
 } from "@/lib/dates"
 import {
   db,
-  type BilingualText,
   type DocumentLanguage,
   type Employee,
-  type Gender,
   type OfficeProfile,
   type SavedDocument,
 } from "@/lib/db"
-import { normalizePen, payProblem, nextIncrement } from "@/lib/employees"
+import {
+  documentEmployee,
+  emptyDocumentEmployee,
+  nextIncrement,
+  normalizePen,
+  payProblem,
+  validateDocumentEmployee,
+  withMissingDetails,
+  type DocumentEmployee,
+} from "@/lib/employees"
 import {
   additionalIncrementYears,
   calculateAdditionalIncrement,
@@ -35,7 +42,6 @@ import { currentPayRevision, getScale } from "@/lib/pay-scales"
 import {
   keepProceedings,
   keptOnStartOver,
-  languageName,
   newProceedings,
   orderFileNumber,
   putProceedings,
@@ -117,15 +123,9 @@ export const leaveOnDueOptions: { value: LeaveOnDue; label: string }[] = [
 ]
 
 /** One employee of the order. Numbers stay text until saved. */
-export interface IncrementRowForm {
+export interface IncrementRowForm extends DocumentEmployee {
   /** Id of the row within the order. */
   key: string
-  /** The saved employee this row came from, or "" when typed in. */
-  employeeId: string
-  pen: string
-  name: BilingualText
-  designation: BilingualText
-  gender: Gender | ""
   scaleCode: string
   presentPay: string
   /** What `lastIncrementDate` is the date of. */
@@ -172,11 +172,6 @@ export interface IncrementRowForm {
   newPayOverride: string
   effectiveFromOverride: string
   nextDueOverride: string
-  /**
-   * Typed in and not in the employee list: add them to it when the order is
-   * saved. Off unless the clerk ticks it.
-   */
-  addToList: boolean
 }
 
 export type RowField = keyof Omit<
@@ -282,11 +277,7 @@ export function toIncrementOrderForm(
 export function emptyRow(): IncrementRowForm {
   return {
     key: crypto.randomUUID(),
-    employeeId: "",
-    pen: "",
-    name: { en: "", ml: "" },
-    designation: { en: "", ml: "" },
-    gender: "",
+    ...emptyDocumentEmployee(),
     scaleCode: "",
     presentPay: "",
     countedFrom: "increment",
@@ -305,18 +296,13 @@ export function emptyRow(): IncrementRowForm {
     newPayOverride: "",
     effectiveFromOverride: "",
     nextDueOverride: "",
-    addToList: false,
   }
 }
 
 export function rowFromEmployee(employee: Employee): IncrementRowForm {
   return {
     ...emptyRow(),
-    employeeId: employee.id,
-    pen: employee.pen,
-    name: employee.name,
-    designation: employee.designation,
-    gender: employee.gender,
+    ...documentEmployee(employee),
     scaleCode: employee.scaleCode,
     presentPay: employee.presentPay ? String(employee.presentPay) : "",
     lastIncrementDate: employee.lastIncrementDate,
@@ -562,8 +548,6 @@ const calculationField: Record<IncrementErrorCode, RowField> = {
   "bad-additional": "additionalAboveMax",
 }
 
-const penPattern = /^\d{6,7}$/
-
 /**
  * Problems with one row of an order in `language`, by field. `others` are
  * the order's other rows, to catch an employee added twice.
@@ -573,27 +557,10 @@ export function validateRow(
   language: DocumentLanguage,
   others: IncrementRowForm[] = []
 ): RowErrors {
-  const errors: RowErrors = {}
-  const inLanguage = languageName[language]
-
-  const pen = normalizePen(row.pen)
-  if (!pen) errors.pen = "Enter the PEN."
-  else if (!penPattern.test(pen)) errors.pen = "A PEN is 6 or 7 digits."
-  else if (
-    others.some(
-      (other) => other.key !== row.key && normalizePen(other.pen) === pen
-    )
-  ) {
-    errors.pen = "This PEN is already in the order."
-  }
-
-  if (!row.name[language].trim()) {
-    errors.name = `Enter the name in ${inLanguage}.`
-  }
-  if (!row.designation[language].trim()) {
-    errors.designation = `Enter the designation in ${inLanguage}.`
-  }
-  if (!row.gender) errors.gender = "Pick male or female (Sri or Smt)."
+  const otherPens = others
+    .filter((other) => other.key !== row.key)
+    .map((other) => other.pen)
+  const errors: RowErrors = validateDocumentEmployee(row, language, otherPens)
 
   if (!getScale(row.scaleCode)) errors.scaleCode = "Pick the scale of pay."
   const pay = payProblem(row.scaleCode, row.presentPay)
@@ -742,14 +709,11 @@ export function rollRowForward(
   }
 
   if (employee) {
-    const fill = (saved: BilingualText, entered: BilingualText) => ({
-      en: saved.en || entered.en,
-      ml: saved.ml || entered.ml,
-    })
+    const filled = withMissingDetails(employee, row)
     next.employeeId = employee.id
-    next.name = fill(employee.name, row.name)
-    next.designation = fill(employee.designation, row.designation)
-    next.gender = employee.gender || row.gender
+    next.name = filled.name
+    next.designation = filled.designation
+    next.gender = filled.gender
     const newer =
       employee.scaleCode &&
       employee.presentPay &&
@@ -847,16 +811,7 @@ export function employeeUpdate(
   row: IncrementRowForm,
   now = Date.now()
 ): Employee | null {
-  const fill = (saved: BilingualText, entered: BilingualText) => ({
-    en: saved.en || entered.en,
-    ml: saved.ml || entered.ml,
-  })
-  const next: Employee = {
-    ...employee,
-    name: fill(employee.name, row.name),
-    designation: fill(employee.designation, row.designation),
-    gender: employee.gender || row.gender,
-  }
+  const next = withMissingDetails(employee, row)
 
   const figures = rowFigures(row)
   if (

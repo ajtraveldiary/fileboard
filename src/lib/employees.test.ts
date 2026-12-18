@@ -2,15 +2,21 @@ import { beforeEach, describe, expect, it } from "vitest"
 
 import { todayIso } from "@/lib/dates"
 import { db } from "@/lib/db"
+import type { Employee } from "@/lib/db"
 import {
   deleteEmployee,
+  documentEmployee,
+  emptyDocumentEmployee,
   emptyEmployeeForm,
+  employeeMatches,
   listEmployees,
   nextIncrement,
   retirementDate,
   saveEmployee,
   toEmployeeForm,
+  validateDocumentEmployee,
   validateEmployee,
+  withMissingDetails,
   type EmployeeForm,
 } from "@/lib/employees"
 
@@ -223,5 +229,72 @@ describe("nextIncrement", () => {
 describe("todayIso", () => {
   it("uses the device's own date", () => {
     expect(todayIso(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05")
+  })
+})
+
+describe("the employee a document names", () => {
+  const saved: Employee = {
+    id: "e1",
+    pen: "123456",
+    name: { en: "Anitha K. R.", ml: "" },
+    designation: { en: "Clerk", ml: "ക്ലാർക്ക്" },
+    gender: "",
+    dateOfBirth: "1985-06-02",
+    scaleCode: "",
+    presentPay: 0,
+    lastIncrementDate: "",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+
+  it("is filled from a saved employee", () => {
+    expect(documentEmployee(saved)).toEqual({
+      employeeId: "e1",
+      pen: "123456",
+      name: saved.name,
+      designation: saved.designation,
+      gender: "",
+      addToList: false,
+    })
+  })
+
+  it("needs PEN, gender, and name and designation in the document's language", () => {
+    expect(validateDocumentEmployee(emptyDocumentEmployee(), "ml")).toEqual({
+      pen: "Enter the PEN.",
+      name: "Enter the name in Malayalam.",
+      designation: "Enter the designation in Malayalam.",
+      gender: "Pick male or female (Sri or Smt).",
+    })
+    const person = { ...documentEmployee(saved), gender: "female" as const }
+    expect(validateDocumentEmployee(person, "en")).toEqual({})
+    expect(validateDocumentEmployee(person, "ml")).toEqual({
+      name: "Enter the name in Malayalam.",
+    })
+    expect(
+      validateDocumentEmployee({ ...person, pen: "12 34" }, "en").pen
+    ).toBe("A PEN is 6 or 7 digits.")
+    expect(validateDocumentEmployee(person, "en", ["123 456"]).pen).toBe(
+      "This PEN is already in the order."
+    )
+  })
+
+  it("fills only what the list has not got", () => {
+    const entered = {
+      ...documentEmployee(saved),
+      name: { en: "Changed", ml: "അനിത" },
+      gender: "female" as const,
+    }
+    const filled = withMissingDetails(saved, entered)
+    expect(filled.name).toEqual({ en: "Anitha K. R.", ml: "അനിത" })
+    expect(filled.designation).toEqual(saved.designation)
+    expect(filled.gender).toBe("female")
+  })
+
+  it("is found by any words of its PEN, name or designation", () => {
+    expect(employeeMatches(saved, "")).toBe(true)
+    expect(employeeMatches(saved, "anitha clerk")).toBe(true)
+    expect(employeeMatches(saved, "  1234 ")).toBe(true)
+    expect(employeeMatches(saved, "ക്ലാർക്ക്")).toBe(true)
+    expect(employeeMatches(saved, "anitha nurse")).toBe(false)
   })
 })

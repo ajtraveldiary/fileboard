@@ -27,6 +27,7 @@ import {
   type IncrementRowForm,
   type LeaveOnDue,
 } from "@/lib/increment-order"
+import { ordinalInWords } from "@/lib/number-words"
 import { formatRupees, getScale } from "@/lib/pay-scales"
 import {
   bodyParagraph,
@@ -173,9 +174,7 @@ const wording: Record<DocumentLanguage, Wording> = {
       { header: "അടുത്ത ഇൻക്രിമെന്റ് തീയതി", align: "center" },
     ],
     title: { male: "ശ്രീ.", female: "ശ്രീമതി." },
-    // "1-ാം" puts the vowel sign after a hyphen, which prints as a dotted
-    // circle: the ordinal is written in words.
-    stagnation: (n) => `${mlOrdinals[n - 1] ?? `${n}-ആം`} സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
+    stagnation: (n) => `${ordinalInWords(n, "ml")} സ്റ്റാഗ്നേഷൻ ഇൻക്രിമെന്റ്`,
     additional: (years) =>
       `${years} വർഷത്തെ യോഗ്യതാ സേവനം പൂർത്തിയാക്കിയതിനുള്ള അധിക ഇൻക്രിമെന്റ്; വാർഷിക ഇൻക്രിമെന്റ് തീയതിക്ക് മാറ്റമില്ല`,
     postponed: (days) => `യോഗ്യതയില്ലാത്ത ${days} ദിവസം കാരണം മാറ്റിവച്ചു`,
@@ -255,9 +254,6 @@ function videMl(cite: Cite | null) {
   if (!cite) return ""
   return cite.of > 1 ? `സൂചന (${cite.paper}) പ്രകാരം ` : "സൂചന പ്രകാരം "
 }
-
-/** "First" to "fifth": at most five stagnation increments are allowed. */
-const mlOrdinals = ["ഒന്നാം", "രണ്ടാം", "മൂന്നാം", "നാലാം", "അഞ്ചാം"]
 
 function payOrGap(text: string | number | null, gap: string): Inline {
   const value = typeof text === "number" ? text : Number(String(text).trim())
