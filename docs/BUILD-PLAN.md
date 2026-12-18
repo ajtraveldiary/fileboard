@@ -211,6 +211,31 @@ Next: notes from real cases.
 
 ## Phase 3 — Template system ready for many documents
 
+Built in small steps, like Phase 2.
+
+### 3.1 Document kit (done)
+- Each kind of document is one definition (`src/lib/documents/`): how a
+  saved one is read back into its form, the text it prints with, the name
+  of its PDF and Word files, and what the Saved documents list and sidebar
+  search show of it (file number, date, people, words to search by)
+- `registry.ts` lists the definitions; the annual increment order is the
+  first. Saved documents, the sidebar search, Edit text and the document
+  page look a document up there instead of naming it
+- A new document adds its definition to the registry, its form page in
+  `document-page.tsx`, and sets `available` in `document-types.ts`; a test
+  checks the registry and `available` agree
+- Nothing changes on screen
+
+### Next steps
+- 3.2 Shared order parts: office heading, Sub, Read, No./Dated, signature
+  and Copy to as shared EN + ML builders; the Order details section and
+  the editor screen around a form (save, Ctrl+S, leave warning, Start
+  over, Download, preview) shared by every proceeding
+- 3.3 Helpers: numbers in words (EN + ML), period helpers (from–to, days,
+  months and days), an employee picker any document can use
+- 3.4 Document catalogue page: search and category chips on the home page
+
+### Original outline
 - Turn what we learned into a clean "document definition" kit
 - Document catalogue page (search, categories: Proceedings / Applications / Forms)
 - Shared parts: Read-references list, signature block, copy-to list, employee picker,

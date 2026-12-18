@@ -1,4 +1,5 @@
 import { Hammer } from "lucide-react"
+import type { ComponentType } from "react"
 import { Link, useParams } from "react-router"
 
 import { IncrementOrderPage } from "@/components/increment-order/increment-order-page"
@@ -17,12 +18,21 @@ import {
 import { getDocumentType } from "@/lib/document-types"
 import { incrementOrderType } from "@/lib/increment-order"
 
+/**
+ * The form page of each kind of document, by type id. A document listed in
+ * `documents/registry.ts` adds its page here.
+ */
+const formPages: Record<string, ComponentType> = {
+  [incrementOrderType]: IncrementOrderPage,
+}
+
 export function DocumentPage() {
   const { typeId } = useParams()
   const type = getDocumentType(typeId)
 
   if (!type?.available) return <NotFoundPage />
-  if (type.id === incrementOrderType) return <IncrementOrderPage />
+  const FormPage = formPages[type.id]
+  if (FormPage) return <FormPage />
 
   return (
     <div className="mx-auto max-w-5xl">

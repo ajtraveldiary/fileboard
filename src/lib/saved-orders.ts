@@ -1,16 +1,11 @@
 /**
  * What the Saved documents list shows of each saved document: its file
- * number, date, employees and any gaps left in it.
+ * number, date, the people it is about and any gaps left in it. Each kind
+ * of document says what that is (see `documents/definition.ts`).
  */
 
 import type { OfficeProfile, SavedDocument } from "@/lib/db"
-import { countMissing } from "@/lib/doc-blocks"
-import {
-  incrementOrderType,
-  orderFileNumber,
-  toIncrementOrderForm,
-} from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
+import { getDocumentKind } from "@/lib/documents/registry"
 
 export interface SavedEntry {
   id: string
@@ -21,8 +16,8 @@ export interface SavedEntry {
   orderDate: string
   /** Names of the employees, in the document's language. */
   employees: string[]
-  /** PENs, for the search. */
-  pens: string[]
+  /** More words the search finds it by (PENs, other names, subject). */
+  keywords: string[]
   /** Gaps the document would print with. */
   gaps: number
 }
@@ -31,43 +26,36 @@ export function savedEntry(
   document: SavedDocument,
   profile: OfficeProfile | null
 ): SavedEntry {
-  if (document.type !== incrementOrderType) {
+  const kind = getDocumentKind(document.type)
+  if (!kind) {
     return {
       id: document.id,
       document,
       fileNumber: document.title,
       orderDate: "",
       employees: [],
-      pens: [],
+      keywords: [],
       gaps: 0,
     }
   }
-  const form = toIncrementOrderForm(document.data, profile)
-  const language = form.language
+  const summary = kind.summary(document, profile)
   return {
     id: document.id,
     document,
-    fileNumber: orderFileNumber(form) || form.fileNo || document.title,
-    orderDate: form.orderDate,
-    employees: form.rows.map(
-      (row) => row.name[language] || row.name.en || row.name.ml || row.pen
-    ),
-    pens: form.rows.map((row) => row.pen),
-    gaps: countMissing(document.edited ?? incrementOrderDocument(form)),
+    fileNumber: summary.reference || document.title,
+    orderDate: summary.date,
+    employees: summary.people,
+    keywords: summary.keywords,
+    gaps: summary.gaps,
   }
 }
 
 /** The text the list's search looks in. */
 export function savedEntryText(entry: SavedEntry) {
-  const form =
-    entry.document.type === incrementOrderType
-      ? toIncrementOrderForm(entry.document.data)
-      : undefined
   return [
     entry.fileNumber,
     entry.document.title,
-    ...entry.pens,
-    ...(form?.rows.flatMap((row) => [row.name.en, row.name.ml]) ?? []),
-    form?.subject ?? "",
+    ...entry.employees,
+    ...entry.keywords,
   ].join(" ")
 }

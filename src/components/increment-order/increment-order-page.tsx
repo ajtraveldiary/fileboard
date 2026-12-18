@@ -49,9 +49,9 @@ import { Spinner } from "@/components/ui/spinner"
 import { saveErrorText } from "@/lib/app-errors"
 import type { DocumentLanguage, Employee, OfficeProfile } from "@/lib/db"
 import type { DocModel } from "@/lib/doc-blocks"
+import { incrementOrderFileName } from "@/lib/documents/annual-increment"
 import { clearEditedText } from "@/lib/edited-text"
 import { listEmployees } from "@/lib/employees"
-import { exportFileName } from "@/lib/export-document"
 import {
   countErrors,
   duplicateIncrementOrder,
@@ -99,12 +99,6 @@ function savedNotice(result: Extract<SaveOrderResult, { ok: true }>) {
   }
   if (result.addedToProfile > 0) parts.push("Office profile updated.")
   return parts.join(" ")
-}
-
-/** "Annual increment order A1-12-2026-DMO", the name of the PDF and Word files. */
-function orderExportName(form: IncrementOrderForm) {
-  const number = form.fileNo.trim() ? orderFileNumber(form) : ""
-  return exportFileName("Annual increment order", number)
 }
 
 /** "Anitha K. R. is" / "3 employees are". */
@@ -427,7 +421,7 @@ function OrderEditor({
             )}
             <ExportMenu
               model={model}
-              fileName={orderExportName(form)}
+              fileName={incrementOrderFileName(form)}
               onDownload={() => setDownloadedJson(formJson)}
             />
             <Button
@@ -574,7 +568,7 @@ function OrderEditor({
       <div className="sticky bottom-0 z-10 -mx-4 mt-6 -mb-4 flex items-center justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur md:hidden print:hidden">
         <ExportMenu
           model={model}
-          fileName={orderExportName(form)}
+          fileName={incrementOrderFileName(form)}
           onDownload={() => setDownloadedJson(formJson)}
         />
         <Button onClick={() => void save()} disabled={saving}>

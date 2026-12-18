@@ -6,17 +6,12 @@
 
 import { db, type OfficeProfile, type SavedDocument } from "@/lib/db"
 import type { DocModel } from "@/lib/doc-blocks"
+import { getDocumentKind } from "@/lib/documents/registry"
 import { exportFileName } from "@/lib/export-document"
-import {
-  incrementOrderType,
-  orderFileNumber,
-  toIncrementOrderForm,
-} from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
 
 /** Document types whose text can be edited by hand. */
 export function canEditText(type: string) {
-  return type === incrementOrderType
+  return getDocumentKind(type)?.canEditText ?? false
 }
 
 /** The text made from the document's form, without hand edits. */
@@ -24,8 +19,7 @@ export function formText(
   document: SavedDocument,
   profile: OfficeProfile | null
 ): DocModel | undefined {
-  if (document.type !== incrementOrderType) return undefined
-  return incrementOrderDocument(toIncrementOrderForm(document.data, profile))
+  return getDocumentKind(document.type)?.formText(document, profile)
 }
 
 /** The text the document prints with: edited by hand, or from its form. */
@@ -41,11 +35,10 @@ export function documentFileName(
   document: SavedDocument,
   profile: OfficeProfile | null
 ) {
-  if (document.type !== incrementOrderType)
-    return exportFileName(document.title)
-  const form = toIncrementOrderForm(document.data, profile)
-  const number = form.fileNo.trim() ? orderFileNumber(form) : ""
-  return exportFileName("Annual increment order", number)
+  const kind = getDocumentKind(document.type)
+  return kind
+    ? kind.fileName(document, profile)
+    : exportFileName(document.title)
 }
 
 export async function saveEditedText(id: string, text: DocModel) {
