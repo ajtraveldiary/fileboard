@@ -12,6 +12,7 @@ import {
 const defaults: ProceedingsDefaults = {
   subject: { en: "Establishment – Leave – Sanctioned", ml: "സ്ഥാപനം – അവധി" },
   references: { en: [], ml: [] },
+  to: { en: [], ml: [] },
 }
 
 const text = (block: DocBlock) => {
@@ -37,21 +38,25 @@ describe("the shared order parts", () => {
     ])
     // Designation, office, officer and file number.
     expect(countMissing({ language: "en", blocks: head })).toBe(4)
-    // No Copy to lines: the signature alone.
+    // No To or Copy to lines: the signature alone.
     expect(proceedingsEnd(form).map((block) => block.type)).toEqual([
       "signature",
     ])
   })
 
-  it("list the Read papers and Copy to lines when there are some", () => {
+  it("list the Read papers, To and Copy to lines when there are some", () => {
     const form = {
       ...newProceedings(null, defaults, "ml", "2026-12-18"),
+      to: ["ബന്ധപ്പെട്ട ജീവനക്കാരി", ""],
       copyTo: ["ജീവനക്കാരൻ", "  "],
     }
     expect(proceedingsHead(form, ["സൂചന 1"]).map(text)).toContain("സൂചന:")
     const end = proceedingsEnd(form)
-    expect(end.map(text)).toEqual(["signature", "പകർപ്പ്:"])
-    expect(end[1].type === "list" && end[1].items).toEqual([["ജീവനക്കാരൻ"]])
+    expect(end.map(text)).toEqual(["signature", "സ്വീകർത്താവ്:", "പകർപ്പ്:"])
+    expect(end[1].type === "list" && end[1].items).toEqual([
+      ["ബന്ധപ്പെട്ട ജീവനക്കാരി"],
+    ])
+    expect(end[2].type === "list" && end[2].items).toEqual([["ജീവനക്കാരൻ"]])
   })
 
   it("head the order with the officer and the office, as issued", () => {

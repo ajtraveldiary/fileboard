@@ -5,7 +5,7 @@
  *   "PROCEEDINGS OF THE MEDICAL OFFICER, / COMMUNITY HEALTH CENTRE,
  *   PALLICKAL" (in Malayalam the office first, then "… ഓഫീസറുടെ
  *   നടപടിക്രമം") → (Present: …) → Subject → Read → No. / Date between two
- *   rules → [the proceeding's own text] → signature → Copy to.
+ *   rules → [the proceeding's own text] → signature → To → Copy to.
  *
  * Whatever the clerk has not filled in yet shows as a "[gap]".
  */
@@ -31,6 +31,7 @@ interface ProceedingsWording {
   read: string
   no: string
   date: string
+  to: string
   copyTo: string
   /** Body text: Malayalam is left-aligned, since its long words leave wide
    * gaps in justified lines. */
@@ -56,6 +57,7 @@ const wording: Record<DocumentLanguage, ProceedingsWording> = {
     read: "Read:",
     no: "No. ",
     date: "Date: ",
+    to: "To:",
     copyTo: "Copy to:",
     bodyAlign: "justify",
     gaps: {
@@ -80,6 +82,7 @@ const wording: Record<DocumentLanguage, ProceedingsWording> = {
     read: "സൂചന:",
     no: "നം. ",
     date: "തീയതി: ",
+    to: "സ്വീകർത്താവ്:",
     copyTo: "പകർപ്പ്:",
     bodyAlign: "left",
     gaps: {
@@ -210,8 +213,12 @@ export function bodyParagraph(
   }
 }
 
-/** The bottom of the order: the signature, then Copy to (when it has lines). */
+/**
+ * The bottom of the order: the signature, then To and Copy to (each when
+ * it has lines).
+ */
 export function proceedingsEnd(form: ProceedingsForm): DocBlock[] {
+  const words = wording[form.language]
   const officer = signedBy(form)
   const blocks: DocBlock[] = [
     {
@@ -220,12 +227,17 @@ export function proceedingsEnd(form: ProceedingsForm): DocBlock[] {
       spaceBefore: 3,
     },
   ]
-  const copyTo = form.copyTo.map((line) => line.trim()).filter(Boolean)
-  if (copyTo.length > 0) {
+  const lists: [string, string[]][] = [
+    [words.to, form.to],
+    [words.copyTo, form.copyTo],
+  ]
+  for (const [title, lines] of lists) {
+    const items = lines.map((line) => line.trim()).filter(Boolean)
+    if (items.length === 0) continue
     blocks.push({
       type: "list",
-      title: wording[form.language].copyTo,
-      items: copyTo.map((line) => [line]),
+      title,
+      items: items.map((line) => [line]),
       spaceBefore: 1,
     })
   }

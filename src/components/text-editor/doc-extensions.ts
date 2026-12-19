@@ -96,7 +96,7 @@ const BlockLayout = Extension.create({
 
 /**
  * One line inside a block: an item of "Read:", a line of the signature or
- * the "Copy to" list, or one side of "No. … / Dated …".
+ * the "To" or "Copy to" list, or one side of "No. … / Dated …".
  */
 const DocLine = Node.create({
   name: "docLine",
@@ -187,7 +187,7 @@ const Signature = lineBlock(
   "ml-auto w-[45%] break-inside-avoid text-right"
 )
 
-/** "Copy to" and its numbered lines: the first line is the title. */
+/** "To" or "Copy to" and its lines: the first line is the title. */
 const TitledList = lineBlock("titledList", "titled-list", "doc-titled-list")
 
 /** "Sub:" or "Read:" with its lines beside the label. */

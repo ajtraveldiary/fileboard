@@ -75,7 +75,7 @@ export interface SignatureBlock {
   spaceBefore?: number
 }
 
-/** A titled, numbered list such as "Copy to". */
+/** A titled list such as "To" or "Copy to", numbered when it has 2+ lines. */
 export interface ListBlock {
   type: "list"
   title: string

@@ -209,8 +209,8 @@
   }
 
   /* The document editor (text-editor/): blocks drawn as doc-view.tsx draws
-     them. Lines of "Read:" are numbered when there is more than one, and the
-     "Copy to" lines after their title always are. */
+     them. Lines of "Read:", and of "To:" or "Copy to:" after their title, are
+     numbered when there is more than one. */
   .doc-editor .doc-lines:has(> :nth-child(2)),
   .doc-editor .doc-titled-list {
     counter-reset: doc-line;
@@ -224,7 +224,9 @@
   }
 
   .doc-editor .doc-lines:has(> :nth-child(2)) > *::before,
-  .doc-editor .doc-titled-list > :not(:first-child)::before {
+  .doc-editor
+    .doc-titled-list:has(> :nth-child(3))
+    > :not(:first-child)::before {
     content: counter(doc-line) ".";
     position: absolute;
     left: 0;

@@ -236,7 +236,6 @@ export function findOfficer(profile: OfficeProfile, id?: string) {
 
 /** Usual "Copy to" lines, offered while the list is empty. The office edits them. */
 export const suggestedCopyTo: BilingualText[] = [
-  { en: "Concerned Employee.", ml: "ബന്ധപ്പെട്ട ജീവനക്കാരൻ / ജീവനക്കാരി." },
   {
     en: "The Bill Section / SPARK Section (for necessary action).",
     ml: "ബിൽ സെക്ഷൻ / സ്പാർക്ക് സെക്ഷൻ (തുടർനടപടികൾക്കായി).",

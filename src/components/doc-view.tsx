@@ -166,7 +166,9 @@ function Block({ block }: { block: DocBlock }) {
           <ol className="pl-[12mm]">
             {block.items.map((item, index) => (
               <li key={index} className="flex">
-                <span className="w-[7mm] shrink-0">{index + 1}.</span>
+                <span className="w-[7mm] shrink-0">
+                  {block.items.length > 1 && `${index + 1}.`}
+                </span>
                 <span>
                   <Text content={item} />
                 </span>

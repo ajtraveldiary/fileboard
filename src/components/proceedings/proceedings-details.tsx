@@ -35,6 +35,7 @@ import {
   pickedOffice,
   pickedOfficer,
   profileCopyTo,
+  suggestedTo,
   typedOfficeName,
   usesFileYear,
   type ProceedingsErrors,
@@ -104,7 +105,7 @@ function ToProfileTick({
 
 /**
  * The Order section every proceeding starts with: language, office,
- * officer, file number, date, subject, Read and Copy to.
+ * officer, file number, date, subject, Read, To and Copy to.
  */
 export function ProceedingsDetails({
   form,
@@ -379,6 +380,19 @@ export function ProceedingsDetails({
             error={errors.references}
             placeholder={lang === "ml" ? "ഉത്തരവ് / കത്ത്" : "Order or letter"}
             addLabel="Add reference"
+          />
+
+          <LinesField
+            label="To"
+            required
+            description="The main recipient of the order. Type a line, or pick a usual one."
+            lang={lang}
+            lines={form.to}
+            onChange={(lines) => patch({ to: lines })}
+            error={errors.to}
+            placeholder={lang === "ml" ? "സ്വീകർത്താവ്" : "To"}
+            suggestions={suggestedTo.map((line) => line[lang])}
+            addLabel="Add recipient"
           />
 
           <LinesField

@@ -291,7 +291,10 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
               tabStops: [{ type: TabStopType.LEFT, position: number }],
               keepLines: true,
               keepNext: index < block.items.length - 1,
-              children: [new TextRun(`${index + 1}.\t`), ...runs(item)],
+              children: [
+                new TextRun(block.items.length > 1 ? `${index + 1}.\t` : "\t"),
+                ...runs(item),
+              ],
             })
         ),
       ]

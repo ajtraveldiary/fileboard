@@ -1,7 +1,8 @@
 /**
  * What every proceeding shares, whatever it orders: the language, the
  * office it is issued from, the officer who signs, the file number and
- * date, the subject, and the "Read" and "Copy to" lists. A proceeding's own
+ * date, the subject, the "Read" list, who the order is addressed "To" and
+ * the "Copy to" list. A proceeding's own
  * form adds its fields to `ProceedingsForm` (the annual increment order adds
  * its employees).
  */
@@ -63,6 +64,11 @@ export interface ProceedingsForm {
   subject: string
   /** The "Read" list, in the order's language. */
   references: string[]
+  /**
+   * The main recipient (or recipients) of the order, printed as "To:" under
+   * the signature, in the order's language.
+   */
+  to: string[]
   /** The "Copy to" list, in the order's language. */
   copyTo: string[]
 }
@@ -78,20 +84,28 @@ export type ProceedingsField =
   | "orderDate"
   | "subject"
   | "references"
+  | "to"
   | "copyTo"
 
 export type ProceedingsErrors = Partial<Record<ProceedingsField, string>>
 
-/** What a kind of proceeding starts with: its subject and "Read" lines. */
+/** What a kind of proceeding starts with: its subject, "Read" and "To" lines. */
 export interface ProceedingsDefaults {
   subject: Record<DocumentLanguage, string>
   references: Record<DocumentLanguage, string[]>
+  to: Record<DocumentLanguage, string[]>
 }
 
 export const languageName: Record<DocumentLanguage, string> = {
   en: "English",
   ml: "Malayalam",
 }
+
+/** The usual main recipients, offered in the "To" list of every order. */
+export const suggestedTo: BilingualText[] = [
+  { en: "The employee concerned.", ml: "ബന്ധപ്പെട്ട ജീവനക്കാരൻ / ജീവനക്കാരി." },
+  { en: "The employees concerned.", ml: "ബന്ധപ്പെട്ട ജീവനക്കാർ." },
+]
 
 // ---------------------------------------------------------------------------
 // Office and officer.
@@ -209,6 +223,7 @@ export function newProceedings(
     orderDate: today,
     subject: defaults.subject[language],
     references: defaults.references[language],
+    to: defaults.to[language],
     copyTo: profileCopyTo(profile, language),
   }
 }
@@ -253,7 +268,7 @@ const sameLines = (a: string[], b: string[]) =>
   a.length === b.length && a.every((line, index) => line === b[index])
 
 /**
- * Switches the order's language. The subject, "Read" and "Copy to" lists
+ * Switches the order's language. The subject, "Read", "To" and "Copy to" lists
  * follow along while they are still the defaults; text the clerk changed
  * is kept.
  */
@@ -275,6 +290,7 @@ export function switchLanguage<Form extends ProceedingsForm>(
     references: sameLines(form.references, defaults.references[from])
       ? defaults.references[language]
       : form.references,
+    to: sameLines(form.to, defaults.to[from]) ? defaults.to[language] : form.to,
     copyTo: sameLines(form.copyTo, profileCopyTo(profile, from))
       ? profileCopyTo(profile, language)
       : form.copyTo,
@@ -328,6 +344,9 @@ export function validateProceedings(form: ProceedingsForm): ProceedingsErrors {
   }
   if (!isIsoDate(form.orderDate)) errors.orderDate = "Enter the date of order."
   if (!form.subject.trim()) errors.subject = "Enter the subject."
+  if (!form.to.some((line) => line.trim())) {
+    errors.to = "Add who the order is addressed to."
+  }
   if (!form.copyTo.some((line) => line.trim())) {
     errors.copyTo = "Add at least one line."
   }
@@ -396,6 +415,7 @@ export async function keepProceedings(input: ProceedingsForm): Promise<{
       orderDate: input.orderDate,
       subject: input.subject.trim(),
       references: cleanLines(input.references),
+      to: cleanLines(input.to),
       copyTo: cleanLines(input.copyTo),
     },
     addedToProfile,

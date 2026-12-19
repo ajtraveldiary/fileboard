@@ -188,9 +188,8 @@ describe("copy to lines", () => {
     await deleteCopyToLine(lines[0].id)
     lines = (await profile()).copyTo
     expect(lines.map((line) => line.en)).toEqual([
-      suggestedCopyTo[1].en,
       "Section B1",
-      suggestedCopyTo[2].en,
+      suggestedCopyTo[1].en,
     ])
   })
 

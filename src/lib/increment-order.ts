@@ -47,6 +47,7 @@ import {
   orderFileNumber,
   putProceedings,
   savedOfficeAndOfficer,
+  suggestedTo,
   switchLanguage,
   trimText,
   validateProceedings,
@@ -324,6 +325,7 @@ const defaults: ProceedingsDefaults = {
   // Written again from the office and employees by `incrementSubject`.
   subject: { en: "", ml: "" },
   references: { en: defaultReferences("en"), ml: defaultReferences("ml") },
+  to: { en: [suggestedTo[0].en], ml: [suggestedTo[0].ml] },
 }
 
 /** `form` with the subject written from its office and employees. */

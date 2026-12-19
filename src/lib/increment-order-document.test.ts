@@ -111,6 +111,7 @@ describe("the increment order document", () => {
       "table",
       "paragraph", // service book and SPARK
       "signature",
+      "list", // to
       "list", // copy to
     ])
     expect(texts(model).slice(0, 3)).toEqual([
@@ -234,7 +235,11 @@ describe("the increment order document", () => {
     expect(cellText(table, 0, 1)).toBe(
       "അനിത കെ. ആർ., ജൂനിയർ ഹെൽത്ത് ഇൻസ്പെക്ടർ ഗ്രേഡ് I (PEN: 123456)"
     )
-    expect(find(model, "list").title).toBe("പകർപ്പ്:")
+    const lists = model.blocks.filter((block) => block.type === "list")
+    expect(lists.map((list) => [list.title, list.items])).toEqual([
+      ["സ്വീകർത്താവ്:", [["ബന്ധപ്പെട്ട ജീവനക്കാരൻ / ജീവനക്കാരി."]]],
+      ["പകർപ്പ്:", [["ബന്ധപ്പെട്ട സബ് ട്രഷറി ഓഫീസർ"], ["സ്റ്റോക്ക് ഫയൽ"]]],
+    ])
     expect(countMissing(model)).toBe(0)
   })
 
