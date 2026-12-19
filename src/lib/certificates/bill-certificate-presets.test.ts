@@ -21,6 +21,17 @@ describe("certificate presets", () => {
     }
   })
 
+  it("name every blank of a statement that has labels", () => {
+    for (const preset of certificatePresets) {
+      for (const { text, blanks } of preset.statements) {
+        const count = text.match(/\.{4,}/g)?.length ?? 0
+        if (blanks || count > 0) {
+          expect(blanks?.length, `${preset.id}: ${text}`).toBe(count)
+        }
+      }
+    }
+  })
+
   it("never repeat a statement within a preset", () => {
     for (const preset of certificatePresets) {
       const texts = preset.statements.map((s) => s.text)

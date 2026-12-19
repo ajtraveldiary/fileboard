@@ -4,8 +4,9 @@
  * those marked `on` start ticked, the rest are alternatives or occasional
  * lines the clerk ticks when they apply.
  *
- * "......" marks a gap the clerk fills in. Years, G.O. and circular numbers
- * are part of the wording, so the clerk edits them in the builder when a new
+ * "......" marks a blank the clerk fills in a box under the statement;
+ * `blanks` names those boxes, in order. Years, G.O. and circular numbers are
+ * part of the wording, so the clerk edits them in the builder when a new
  * order comes.
  */
 
@@ -24,6 +25,8 @@ export interface CertificateStatement {
   text: string
   /** Ticked when the preset is picked. */
   on: boolean
+  /** What each "......" of the text asks for, in order. */
+  blanks?: string[]
 }
 
 export interface CertificatePreset {
@@ -33,8 +36,16 @@ export interface CertificatePreset {
   statements: CertificateStatement[]
 }
 
-const on = (text: string): CertificateStatement => ({ text, on: true })
-const off = (text: string): CertificateStatement => ({ text, on: false })
+const on = (text: string, blanks?: string[]): CertificateStatement => ({
+  text,
+  on: true,
+  ...(blanks && { blanks }),
+})
+const off = (text: string, blanks?: string[]): CertificateStatement => ({
+  text,
+  on: false,
+  ...(blanks && { blanks }),
+})
 
 // Lines several bills share.
 const notDrawn =
@@ -152,10 +163,19 @@ export const certificatePresets: CertificatePreset[] = [
     group: "Salary",
     statements: [
       on(
-        "Certified that the pay for ...... days from ...... to ...... has been claimed as per Article 174 of KTC Volume I: Pay Rs. ...... per month, DA Rs. ...... per month and HRA Rs. ...... per month."
+        "Certified that the pay for ...... days from ...... to ...... has been claimed as per Article 174 of KTC Volume I: Pay Rs. ...... per month, DA Rs. ...... per month and HRA Rs. ...... per month.",
+        [
+          "Number of days",
+          "From (date)",
+          "To (date)",
+          "Pay (Rs.)",
+          "DA (Rs.)",
+          "HRA (Rs.)",
+        ]
       ),
       on(
-        "Certified that the incumbent joined duty on ...... and the appointment details have been verified and found correct."
+        "Certified that the incumbent joined duty on ...... and the appointment details have been verified and found correct.",
+        ["Date of joining"]
       ),
       on(
         "Certified that the Physical Fitness / Health Certificate required under Rule 13 of KSR Part I has been obtained from the competent authority and filed in the office."
@@ -209,7 +229,15 @@ export const certificatePresets: CertificatePreset[] = [
     group: "Arrears",
     statements: [
       on(
-        "Certified that the incumbent has been sanctioned the 8 / 15 / 22 / 27 years higher grade with effect from ...... as per Order No. ...... dated ...... of the ......, and the arrear of pay and allowances from ...... to ...... is claimed in this bill."
+        "Certified that the incumbent has been sanctioned the 8 / 15 / 22 / 27 years higher grade with effect from ...... as per Order No. ...... dated ...... of the ......, and the arrear of pay and allowances from ...... to ...... is claimed in this bill.",
+        [
+          "With effect from (date)",
+          "Order No.",
+          "Order date",
+          "Order issued by",
+          "Arrear from (date)",
+          "Arrear to (date)",
+        ]
       ),
       on(
         "Certified that the pay fixation statement / pay slip is attached to this bill."
@@ -298,7 +326,8 @@ export const certificatePresets: CertificatePreset[] = [
         "Certified that the annual premium of Rs. 1,000/- (Rupees One Thousand only) towards the Jeevan Raksha Scheme (GPAIS) for 2027 (01.01.2027 to 31.12.2027) has been deducted from the salary of all employees included in this bill, as per G.O.(P) No. 119/2026/Fin dated 17.11.2026."
       ),
       off(
-        "Certified that the annual premium of Rs. 1,000/- (Rupees One Thousand only) towards the Jeevan Raksha Scheme (GPAIS) for 2027 (01.01.2027 to 31.12.2027) has been deducted from the salary of all employees included in this bill except incumbent No(s). ......, as per G.O.(P) No. 119/2026/Fin dated 17.11.2026, since they retire from service on ...... and will not be in service on 01.01.2027."
+        "Certified that the annual premium of Rs. 1,000/- (Rupees One Thousand only) towards the Jeevan Raksha Scheme (GPAIS) for 2027 (01.01.2027 to 31.12.2027) has been deducted from the salary of all employees included in this bill except incumbent No(s). ......, as per G.O.(P) No. 119/2026/Fin dated 17.11.2026, since they retire from service on ...... and will not be in service on 01.01.2027.",
+        ["Incumbent No(s).", "Date of retirement"]
       ),
       off(
         "Certified that the annual premium towards the Jeevan Raksha Scheme (GPAIS) for 2027 has not been deducted from any employee included in this bill, as per G.O.(P) No. 119/2026/Fin dated 17.11.2026, since all of them retire before 01.01.2027 and will not be in service on that date."
@@ -321,7 +350,8 @@ export const certificatePresets: CertificatePreset[] = [
     group: "Insurance",
     statements: [
       on(
-        "Certified that the SLI premium of ...... has not been enhanced since the incumbent is above 50 years of age."
+        "Certified that the SLI premium of ...... has not been enhanced since the incumbent is above 50 years of age.",
+        ["Name of incumbent"]
       ),
     ],
   },
@@ -341,7 +371,8 @@ export const certificatePresets: CertificatePreset[] = [
     group: "Insurance",
     statements: [
       on(
-        "Certified that Rev. Fr. / Sr. ......, ......, is exempted from subscribing to the Group Insurance Scheme (GIS) and State Life Insurance (SLI) under the Government rules and orders that apply to members of religious congregations who have taken the Vow of Poverty."
+        "Certified that Rev. Fr. / Sr. ......, ......, is exempted from subscribing to the Group Insurance Scheme (GIS) and State Life Insurance (SLI) under the Government rules and orders that apply to members of religious congregations who have taken the Vow of Poverty.",
+        ["Name", "Designation"]
       ),
       on(
         "Certified that the Vow of Poverty certificate and the supporting documents have been verified and found in order."
@@ -371,7 +402,8 @@ export const certificatePresets: CertificatePreset[] = [
     group: "Other bills",
     statements: [
       on(
-        "Certified that the materials supplied are of good quality and conform to the standard specification of the purchase order, and have been taken into the stock registers on ...... (page numbers noted overleaf), except the following: ......"
+        "Certified that the materials supplied are of good quality and conform to the standard specification of the purchase order, and have been taken into the stock registers on ...... (page numbers noted overleaf), except the following: ......",
+        ["Date taken into stock", "Items not taken into stock"]
       ),
       on(
         "Certified that the rate and cost have been verified with the approved rates and found correct."

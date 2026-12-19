@@ -34,11 +34,14 @@ export function ExportMenu({
   fileName,
   onDownload,
   what = "order",
+  gapsNote = "Gaps show in the file in brackets, such as [file number]. Fill them first, or download now and fill them in the file.",
 }: {
   model: DocModel
   fileName: string
   /** What the document is called in the gaps dialog: "order". */
   what?: string
+  /** How the gaps look in the file, in the gaps dialog. */
+  gapsNote?: string
   /** Called once the PDF print box opens or the Word file is saved. */
   onDownload?: () => void
 }) {
@@ -119,10 +122,7 @@ export function ExportMenu({
                 ? `The ${what} has 1 gap`
                 : `The ${what} has ${gaps} gaps`}
             </DialogTitle>
-            <DialogDescription>
-              Gaps show in the file in brackets, such as [file number]. Fill
-              them first, or download now and fill them in the file.
-            </DialogDescription>
+            <DialogDescription>{gapsNote}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAsking(null)}>

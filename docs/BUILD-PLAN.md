@@ -308,8 +308,13 @@ Built in small steps, like Phase 2.
   another kind of bill asks first if the statements were changed
 - `src/lib/certificates/bill-certificate.ts` (form, text, save, the
   document kind) and `components/certificates/`
-- Next steps of the certificate: the "......" gaps as fill-in fields;
-  signature and seal images; a saved "My statements" library (opt-in)
+- Step 2 (done): each "......" of a ticked statement is a blank with its
+  own box under the statement, labelled by the preset ("From (date)",
+  "Order No.") or "Blank 1" in the clerk's own statements (any run of 4+
+  dots). What is typed prints in its place; an empty blank prints as a
+  dotted line, highlighted in the preview and counted as a gap
+- Next steps of the certificate: signature and seal images; a saved
+  "My statements" library (opt-in)
 
 ### Next steps
 - 3.6 Document catalogue page: search and category chips on the home page

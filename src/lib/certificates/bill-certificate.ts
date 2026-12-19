@@ -5,12 +5,19 @@
  * date and the officer who signs. English only.
  *
  * A preset (`bill-certificate-presets.ts`) gives only the statements; the
- * clerk ticks, edits, reorders or adds to them.
+ * clerk ticks, edits, reorders or adds to them. Each "......" of a statement
+ * is a blank with a box of its own: what is typed there prints in its place,
+ * and an empty blank prints as a dotted line to fill by hand.
  */
 
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates"
 import { db, type Office, type OfficeProfile, type Officer } from "@/lib/db"
-import { orMissing, type DocBlock, type DocModel } from "@/lib/doc-blocks"
+import {
+  orMissing,
+  type DocBlock,
+  type DocModel,
+  type InlineText,
+} from "@/lib/doc-blocks"
 import { defineDocument } from "@/lib/documents/definition"
 import { exportFileName } from "@/lib/export-document"
 import { findOffice, findOfficer } from "@/lib/office-profile"
@@ -28,6 +35,10 @@ export interface CertificateLine {
   text: string
   /** Printed only when ticked. */
   on: boolean
+  /** What each blank ("......") of the text asks for, from the preset. */
+  labels: string[]
+  /** What is typed in each blank, in order; "" while empty. */
+  blanks: string[]
 }
 
 export interface BillCertificateForm {
@@ -52,16 +63,58 @@ export type CertificateErrors = Partial<Record<CertificateField, string>>
 
 const newLineId = () => crypto.randomUUID()
 
+/**
+ * A blank in a statement: "......" as the presets write it, or any run of
+ * four dots or more the clerk types ("..." stays an ellipsis).
+ */
+const blankPattern = /\.{4,}/g
+
+/** What prints for a blank left empty: a dotted line to fill by hand. */
+export const emptyBlank = "............"
+
+/** How many blanks `text` has. */
+export function countBlanks(text: string) {
+  return text.match(blankPattern)?.length ?? 0
+}
+
+/** What blank `index` of `line` asks for: its preset label, or "Blank 2". */
+export function blankLabel(line: CertificateLine, index: number) {
+  return line.labels[index]?.trim() || `Blank ${index + 1}`
+}
+
 /** A new line for a statement of the clerk's own. */
 export function newCertificateLine(text = ""): CertificateLine {
-  return { id: newLineId(), text, on: true }
+  return { id: newLineId(), text, on: true, labels: [], blanks: [] }
 }
 
 /** The statements of preset `presetId`, ticked as the preset has them. */
 export function presetLines(presetId: string): CertificateLine[] {
   return (getCertificatePreset(presetId)?.statements ?? []).map(
-    (statement) => ({ id: newLineId(), ...statement })
+    (statement) => ({
+      id: newLineId(),
+      text: statement.text,
+      on: statement.on,
+      labels: statement.blanks ?? [],
+      blanks: [],
+    })
   )
+}
+
+/**
+ * The statement as it prints: each blank replaced by what is typed in it,
+ * or by a dotted line marked as a gap while it is empty.
+ */
+export function statementText(line: CertificateLine): InlineText {
+  const text = line.text.trim()
+  const parts = text.split(blankPattern)
+  const content: InlineText = []
+  parts.forEach((part, index) => {
+    if (part) content.push(part)
+    if (index === parts.length - 1) return
+    const value = line.blanks[index]?.trim()
+    content.push(value ? value : { text: emptyBlank, missing: true })
+  })
+  return content
 }
 
 /** The office and officer fields from a saved office and officer. */
@@ -128,6 +181,8 @@ export function toCertificateForm(
           id: line.id || newLineId(),
           text: line.text ?? "",
           on: line.on !== false,
+          labels: Array.isArray(line.labels) ? line.labels : [],
+          blanks: Array.isArray(line.blanks) ? line.blanks : [],
         }))
       : fresh.lines,
   }
@@ -143,12 +198,16 @@ export function withPreset(
 
 /**
  * Whether picking another preset loses something: a statement changed,
- * added, removed, moved, or ticked differently from the preset.
+ * added, removed, moved, ticked differently from the preset, or a blank
+ * filled in.
  */
 export function linesChanged(form: BillCertificateForm) {
   const strip = (lines: CertificateLine[]) =>
     JSON.stringify(lines.map(({ text, on }) => ({ text: text.trim(), on })))
-  return strip(form.lines) !== strip(presetLines(form.presetId))
+  return (
+    strip(form.lines) !== strip(presetLines(form.presetId)) ||
+    form.lines.some((line) => line.blanks.some((value) => value.trim()))
+  )
 }
 
 /** A new certificate keeping the office, DDO code, officer and preset. */
@@ -178,9 +237,8 @@ export function copyCertificate(
 /** The statements that print: ticked and not empty. */
 export function printedLines(form: BillCertificateForm) {
   return form.lines
-    .filter((line) => line.on)
-    .map((line) => line.text.trim())
-    .filter(Boolean)
+    .filter((line) => line.on && line.text.trim())
+    .map(statementText)
 }
 
 export function validateCertificate(
@@ -236,7 +294,7 @@ export function certificateText(form: BillCertificateForm): DocModel {
     {
       type: "list",
       title: "",
-      items: statements.map((text) => [text]),
+      items: statements,
       spaceBefore: 1,
     },
     {
@@ -314,6 +372,13 @@ export function saveCertificate(
     const existing = id ? await db.documents.get(id) : undefined
     const form: BillCertificateForm = {
       ...input,
+      lines: input.lines.map((line) => ({
+        ...line,
+        // Only as many blanks as the text has, without stray spaces.
+        blanks: line.blanks
+          .slice(0, countBlanks(line.text))
+          .map((value) => value.trim()),
+      })),
       officeName: input.officeName.trim(),
       ddoCode: input.ddoCode.trim(),
       place: input.place.trim(),

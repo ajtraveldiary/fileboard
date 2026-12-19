@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  blankLabel,
   certificateFileName,
+  countBlanks,
+  emptyBlank,
   certificateText,
   linesChanged,
   newCertificate,
@@ -9,12 +12,13 @@ import {
   presetLines,
   printedLines,
   startOverCertificate,
+  statementText,
   toCertificateForm,
   validateCertificate,
   withPreset,
   type BillCertificateForm,
 } from "@/lib/certificates/bill-certificate"
-import { plainText, type DocBlock } from "@/lib/doc-blocks"
+import { countMissing, plainText, type DocBlock } from "@/lib/doc-blocks"
 
 function filled(changes: Partial<BillCertificateForm> = {}) {
   return {
@@ -54,7 +58,7 @@ describe("bill certificate", () => {
         newCertificateLine("  "),
       ],
     })
-    expect(printedLines(form)).toEqual(["Certified that A."])
+    expect(printedLines(form)).toEqual([["Certified that A."]])
     expect(validateCertificate(form).lines).toMatch(/empty/)
   })
 
@@ -134,5 +138,69 @@ describe("bill certificate", () => {
     expect(certificateFileName(filled())).toBe(
       "Bill certificate Monthly salary bill 19.12.2026"
     )
+  })
+
+  it("prints what is typed in each blank, and dots for an empty one", () => {
+    const [pay, joined] = presetLines("new-employee")
+    expect(countBlanks(pay.text)).toBe(6)
+    expect(blankLabel(pay, 1)).toBe("From (date)")
+    const filledPay = { ...pay, blanks: ["12", " 19.12.2026 ", "31.12.2026"] }
+    const text = plainText(statementText(filledPay))
+    expect(text).toContain("pay for 12 days from 19.12.2026 to 31.12.2026")
+    expect(text).toContain(`Pay Rs. ${emptyBlank} per month`)
+    expect(
+      statementText(filledPay).filter((p) => typeof p !== "string")
+    ).toHaveLength(3)
+    expect(
+      plainText(statementText({ ...joined, blanks: ["01.12.2026"] }))
+    ).toBe(
+      "Certified that the incumbent joined duty on 01.12.2026 and the appointment details have been verified and found correct."
+    )
+  })
+
+  it("counts empty blanks as gaps to fill", () => {
+    const form = filled({
+      presetId: "new-employee",
+      lines: presetLines("new-employee"),
+    })
+    expect(countMissing(certificateText(form))).toBe(7)
+  })
+
+  it("finds blanks typed in the clerk's own statements, not an ellipsis", () => {
+    const line = newCertificateLine(
+      "Certified that .... and ......... but not..."
+    )
+    expect(countBlanks(line.text)).toBe(2)
+    expect(blankLabel(line, 1)).toBe("Blank 2")
+  })
+
+  it("asks before another preset throws away filled blanks", () => {
+    const form = filled({
+      presetId: "sli-above-50",
+      lines: presetLines("sli-above-50"),
+    })
+    expect(linesChanged(form)).toBe(false)
+    const typed = {
+      ...form,
+      lines: form.lines.map((line) => ({ ...line, blanks: ["Smt. B"] })),
+    }
+    expect(linesChanged(typed)).toBe(true)
+  })
+
+  it("reads back blanks and labels, and older saves without them", () => {
+    const form = toCertificateForm({
+      lines: [
+        {
+          id: "a",
+          text: "On ......",
+          on: true,
+          labels: ["Date"],
+          blanks: ["1.1.2027"],
+        },
+        { id: "b", text: "On ......", on: true },
+      ],
+    })
+    expect(form.lines[0].blanks).toEqual(["1.1.2027"])
+    expect(form.lines[1]).toMatchObject({ labels: [], blanks: [] })
   })
 })

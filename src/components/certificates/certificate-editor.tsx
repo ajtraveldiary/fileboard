@@ -422,6 +422,7 @@ export function CertificateEditor({
       model={model}
       fileName={certificateFileName(form)}
       what="certificate"
+      gapsNote="Empty blanks print as dotted lines, to fill by hand; other gaps print in brackets, such as [office name]. Fill them first, or download now."
       onDownload={() => setDownloadedJson(formJson)}
     />
   )
@@ -639,8 +640,9 @@ export function CertificateEditor({
                     Statements
                   </FrameTitle>
                   <FrameDescription>
-                    Ticked statements print, numbered. Change any wording, fill
-                    the “......” gaps, or drag a statement by its grip.
+                    Ticked statements print, numbered. Fill the blanks under a
+                    statement, change any wording, or drag a statement by its
+                    grip. A blank left empty prints as a dotted line.
                   </FrameDescription>
                 </div>
                 <Badge variant="outline">
