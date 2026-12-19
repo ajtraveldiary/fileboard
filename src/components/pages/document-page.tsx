@@ -1,6 +1,8 @@
 import { Hammer } from "lucide-react"
+import type { ComponentType } from "react"
 import { Link, Navigate, useParams } from "react-router"
 
+import { BillCertificatePage } from "@/components/certificates/bill-certificate-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { PageHeader } from "@/components/page-header"
 import { presetPages } from "@/components/proceedings/presets"
@@ -14,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { billCertificateTypeId } from "@/lib/certificates/bill-certificate"
 import { getDocumentType, proceedingsBuilderId } from "@/lib/document-types"
 import { lastPreset } from "@/lib/last-preset"
 
@@ -22,7 +25,10 @@ import { lastPreset } from "@/lib/last-preset"
  * a preset of the proceedings builder (`proceedings/presets.tsx`); forms and
  * certificates add their pages here.
  */
-const formPages = { ...presetPages }
+const formPages: Record<string, ComponentType> = {
+  ...presetPages,
+  [billCertificateTypeId]: BillCertificatePage,
+}
 
 export function DocumentPage() {
   const { typeId, documentId } = useParams()

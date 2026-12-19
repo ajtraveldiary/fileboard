@@ -33,11 +33,14 @@ function useFitScale() {
   return { ref, scale }
 }
 
-/** The order on A4 paper, redrawn when its model changes. */
+/** The order (or another document) on A4 paper, redrawn when it changes. */
 export const OrderPreview = memo(function OrderPreview({
   model,
+  what = "order",
 }: {
   model: DocModel
+  /** What the document is called in the description: "order". */
+  what?: string
 }) {
   const gaps = countMissing(model)
   const { ref, scale } = useFitScale()
@@ -51,7 +54,7 @@ export const OrderPreview = memo(function OrderPreview({
               Preview
             </FrameTitle>
             <FrameDescription>
-              A4, as the order will print. Changes show as you type.
+              A4, as the {what} will print. Changes show as you type.
             </FrameDescription>
           </div>
           {gaps > 0 ? (

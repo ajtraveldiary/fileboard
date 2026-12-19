@@ -293,8 +293,26 @@ Built in small steps, like Phase 2.
   in `documents/registry.ts` and `presets.tsx`, `available` in
   `document-types.ts`
 
+### 3.5 Bill certificate builder, step 1 (done)
+- "Bill Certificate" in the Certificates folder: the certificates a DDO
+  attaches to a salary or claim bill. English only
+- Prints the office name, DDO code, "CERTIFICATES", the ticked statements
+  numbered, Place, Date and the officer who signs. PDF, Word, Save, Edit
+  text, copy from Saved documents
+- Presets are kinds of bill (27, in 5 groups: Salary, Arrears, Allowances
+  and advances, Insurance, Other bills), each a list of statements, some
+  ticked at the start and some offered as alternatives. Wording gathered
+  from a public bill-certificate list and cleaned up:
+  `src/lib/certificates/bill-certificate-presets.ts`
+- The clerk ticks, edits, drags, removes or adds statements; picking
+  another kind of bill asks first if the statements were changed
+- `src/lib/certificates/bill-certificate.ts` (form, text, save, the
+  document kind) and `components/certificates/`
+- Next steps of the certificate: the "......" gaps as fill-in fields;
+  signature and seal images; a saved "My statements" library (opt-in)
+
 ### Next steps
-- 3.5 Document catalogue page: search and category chips on the home page
+- 3.6 Document catalogue page: search and category chips on the home page
 - Phase 4.1: Leave Sanction as the next preset
 
 ### Original outline

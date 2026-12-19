@@ -75,7 +75,11 @@ export interface SignatureBlock {
   spaceBefore?: number
 }
 
-/** A titled list such as "To" or "Copy to", numbered when it has 2+ lines. */
+/**
+ * A titled list such as "To" or "Copy to", numbered when it has 2+ lines.
+ * With an empty title it is the statements of a certificate: no heading,
+ * not indented, the items spaced apart and justified.
+ */
 export interface ListBlock {
   type: "list"
   title: string

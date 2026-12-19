@@ -106,6 +106,22 @@ describe("the Word file", () => {
     expect(styles).toContain('w:cs="Nirmala UI"')
     expect(styles).toContain('w:bidi="ml-IN"')
   })
+
+  it("prints an untitled list as numbered, justified statements", async () => {
+    const xml = await documentXml({
+      language: "en",
+      blocks: [
+        {
+          type: "list",
+          title: "",
+          items: [["Certified that A."], ["Certified that B."]],
+        },
+      ],
+    })
+    expect(xml).toContain("1.")
+    expect(xml).toContain("Certified that B.")
+    expect(xml).toContain('w:jc w:val="both"')
+  })
 })
 
 describe("page numbers in the Word file", () => {

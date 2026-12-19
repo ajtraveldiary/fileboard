@@ -71,6 +71,14 @@ export const documentTypes: DocumentType[] = [
     available: false,
   },
   {
+    id: "bill-certificate",
+    title: "Bill Certificate",
+    description:
+      "The certificates for a salary or claim bill: pick the kind of bill and tick the statements.",
+    category: "Certificates",
+    available: true,
+  },
+  {
     id: "service-certificate",
     title: "Service Certificate",
     description: "Posts held and periods of service of an employee.",

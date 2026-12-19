@@ -160,7 +160,9 @@ function Block({ block }: { block: DocBlock }) {
       )
 
     case "list":
-      return (
+      // Without a title: the statements of a certificate, not indented,
+      // spaced apart and justified.
+      return block.title ? (
         <div style={style} className="break-inside-avoid">
           <p className="font-bold">{block.title}</p>
           <ol className="pl-[12mm]">
@@ -176,6 +178,19 @@ function Block({ block }: { block: DocBlock }) {
             ))}
           </ol>
         </div>
+      ) : (
+        <ol style={style} className="grid gap-[0.5em]">
+          {block.items.map((item, index) => (
+            <li key={index} className="flex break-inside-avoid">
+              <span className="w-[8mm] shrink-0">
+                {block.items.length > 1 && `${index + 1}.`}
+              </span>
+              <span className="flex-1 text-justify">
+                <Text content={item} />
+              </span>
+            </li>
+          ))}
+        </ol>
       )
   }
 }

@@ -277,6 +277,25 @@ function blockToDocx(block: DocBlock): (Paragraph | Table)[] {
       )
 
     case "list": {
+      // Without a title: the statements of a certificate, not indented,
+      // spaced apart and justified, as in the preview.
+      if (!block.title) {
+        const number = mm(8)
+        return block.items.map(
+          (item, index) =>
+            new Paragraph({
+              spacing: { before: index === 0 ? spacing.before : lineSpace / 3 },
+              alignment: AlignmentType.JUSTIFIED,
+              indent: { left: number, hanging: number },
+              tabStops: [{ type: TabStopType.LEFT, position: number }],
+              keepLines: true,
+              children: [
+                new TextRun(block.items.length > 1 ? `${index + 1}.\t` : "\t"),
+                ...runs(item),
+              ],
+            })
+        )
+      }
       const number = mm(12 + 7)
       return [
         new Paragraph({

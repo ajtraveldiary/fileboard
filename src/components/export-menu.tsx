@@ -33,9 +33,12 @@ export function ExportMenu({
   model,
   fileName,
   onDownload,
+  what = "order",
 }: {
   model: DocModel
   fileName: string
+  /** What the document is called in the gaps dialog: "order". */
+  what?: string
   /** Called once the PDF print box opens or the Word file is saved. */
   onDownload?: () => void
 }) {
@@ -113,8 +116,8 @@ export function ExportMenu({
           <DialogHeader>
             <DialogTitle>
               {gaps === 1
-                ? "The order has 1 gap"
-                : `The order has ${gaps} gaps`}
+                ? `The ${what} has 1 gap`
+                : `The ${what} has ${gaps} gaps`}
             </DialogTitle>
             <DialogDescription>
               Gaps show in the file in brackets, such as [file number]. Fill
@@ -137,7 +140,7 @@ export function ExportMenu({
           <DialogHeader>
             <DialogTitle>The Word file could not be made</DialogTitle>
             <DialogDescription>
-              Try again. If it keeps failing, save the order and reload the
+              Try again. If it keeps failing, save the {what} and reload the
               page.
             </DialogDescription>
           </DialogHeader>
