@@ -2,16 +2,15 @@ import { describe, expect, it } from "vitest"
 
 import type { SavedDocument } from "@/lib/db"
 import { countMissing } from "@/lib/doc-blocks"
-import { documentTypes } from "@/lib/document-types"
+import { documentTypes, proceedingsBuilderId } from "@/lib/document-types"
 import { documentKinds, getDocumentKind } from "@/lib/documents/registry"
 import { documentFileName, formText } from "@/lib/edited-text"
 import {
   emptyRow,
   incrementOrderType,
-  newIncrementOrder,
   type IncrementOrderForm,
 } from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
+import { annualIncrement } from "@/lib/presets/annual-increment"
 import { savedEntry, savedEntryText } from "@/lib/saved-orders"
 
 function savedDocument(
@@ -31,7 +30,7 @@ function savedDocument(
 }
 
 function incrementOrder(): IncrementOrderForm {
-  const form = newIncrementOrder(null, "en", "2026-06-10")
+  const form = annualIncrement.newForm(null, "en", "2026-06-10")
   return {
     ...form,
     fileNo: "A1-55/2026/DMO",
@@ -50,7 +49,7 @@ function incrementOrder(): IncrementOrderForm {
 describe("document registry", () => {
   it("has a definition for every finished document and none for the rest", () => {
     const available = documentTypes
-      .filter((type) => type.available)
+      .filter((type) => type.available && type.id !== proceedingsBuilderId)
       .map((type) => type.id)
       .sort()
     expect(documentKinds.map((kind) => kind.typeId).sort()).toEqual(available)
@@ -72,7 +71,7 @@ describe("annual increment definition", () => {
   const document = savedDocument(form)
 
   it("prints the text made from the form", () => {
-    expect(formText(document, null)).toEqual(incrementOrderDocument(form))
+    expect(formText(document, null)).toEqual(annualIncrement.toText(form))
   })
 
   it("names the files after the file number", () => {
@@ -89,7 +88,7 @@ describe("annual increment definition", () => {
     expect(entry.fileNumber).toBe("A1-55/2026/DMO")
     expect(entry.orderDate).toBe("2026-06-10")
     expect(entry.employees).toEqual(["Anitha K. R.", "654321"])
-    expect(entry.gaps).toBe(countMissing(incrementOrderDocument(form)))
+    expect(entry.gaps).toBe(countMissing(annualIncrement.toText(form)))
   })
 
   it("counts the gaps of hand-edited text instead of the form's", () => {

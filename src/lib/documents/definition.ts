@@ -3,7 +3,8 @@
  * is read back into its form, the text it prints with, the name of its PDF
  * and Word files, and what the Saved documents list shows of it.
  *
- * Each kind is one definition (see `annual-increment.ts`), listed in
+ * Each kind is one definition (every proceeding is a preset, see
+ * `proceedings-preset.ts`), listed in
  * `registry.ts`. The pages that handle any saved document (Saved documents,
  * the sidebar search, Edit text) look the kind up there instead of naming
  * a document.

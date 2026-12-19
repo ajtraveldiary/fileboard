@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import { LinesField } from "@/components/lines-field"
 import {
   Frame,
@@ -104,8 +106,8 @@ function ToProfileTick({
 }
 
 /**
- * The Order section every proceeding starts with: language, office,
- * officer, file number, date, subject, Read, To and Copy to.
+ * The Order section every proceeding starts with: the preset, language,
+ * office, officer, file number, date, subject, Read, To and Copy to.
  */
 export function ProceedingsDetails({
   form,
@@ -113,12 +115,18 @@ export function ProceedingsDetails({
   onLanguageChange,
   profile,
   errors,
+  presetField,
+  subjectHint,
 }: {
   form: ProceedingsForm
   patch: (changes: Partial<ProceedingsForm>) => void
   onLanguageChange: (language: DocumentLanguage) => void
   profile: OfficeProfile | null
   errors: ProceedingsErrors
+  /** The proceedings builder's Preset picker, first in the section. */
+  presetField?: ReactNode
+  /** Under the subject: how the preset fills it in, if it does. */
+  subjectHint?: string
 }) {
   const lang = form.language
   const { office, officer } = form
@@ -167,6 +175,7 @@ export function ProceedingsDetails({
       </FrameHeader>
       <FramePanel>
         <FieldGroup>
+          {presetField}
           <Field>
             <FieldLabel id="order-language-label">Language</FieldLabel>
             <RadioGroup
@@ -365,7 +374,7 @@ export function ProceedingsDetails({
             lang={lang}
             multiline
             rows={2}
-            description="Filled in from the office and the employees until you change it."
+            description={subjectHint}
             value={form.subject}
             error={errors.subject}
             onChange={(event) => patch({ subject: event.target.value })}

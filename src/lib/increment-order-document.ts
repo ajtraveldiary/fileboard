@@ -1,9 +1,9 @@
 /**
- * The annual increment proceedings as document blocks, in English or
- * Malayalam, worded as the orders the office issues. The heading, Subject,
- * Read, No. / Date, signature and Copy to are the shared parts
- * (`proceedings-text.ts`); this adds the sanction, the employee table and
- * the line on the Service Book and SPARK.
+ * The body of the annual increment proceedings, in English or Malayalam,
+ * worded as the orders the office issues: the sanction, the employee table
+ * and the line on the Service Book and SPARK. The proceedings builder puts
+ * the shared parts around it (heading, Subject, Read, No. / Date, signature,
+ * To, Copy to).
  *
  * Whatever the clerk has not filled in yet shows as a "[gap]".
  */
@@ -13,7 +13,7 @@ import type { DocumentLanguage } from "@/lib/db"
 import {
   missing,
   orMissing,
-  type DocModel,
+  type DocBlock,
   type Inline,
   type InlineText,
   type TableColumn,
@@ -36,8 +36,6 @@ import {
   bodyParagraph,
   dateOrGap,
   officeWithPlace,
-  proceedingsEnd,
-  proceedingsHead,
 } from "@/lib/proceedings-text"
 
 interface Wording {
@@ -381,34 +379,34 @@ function employeeRow(
   ]
 }
 
-/** The order as it will be printed. */
-export function incrementOrderDocument(form: IncrementOrderForm): DocModel {
+/**
+ * The body of the order, between No. / Date and the signature: the
+ * sanction, the employee table and the Service Book line.
+ */
+export function incrementOrderBody(
+  form: IncrementOrderForm,
+  references: string[]
+): DocBlock[] {
   const { language } = form
   const words = wording[language]
   const one = form.rows.length === 1
   const female = one && form.rows[0].gender === "female"
   const kinds = orderKinds(form)
-  const references = readList(form)
   const office = orMissing(officeWithPlace(form), words.gaps.office)
 
-  return {
-    language,
-    blocks: [
-      ...proceedingsHead(form, references),
-      bodyParagraph(language, words.sanction(one, female, office, kinds), 1),
-      {
-        type: "table",
-        columns: words.columns.map((column, index) => ({
-          ...column,
-          width: columnWidths[index],
-        })),
-        rows: form.rows.map((row, index) =>
-          employeeRow(row, index, language, references)
-        ),
-        spaceBefore: 1,
-      },
-      bodyParagraph(language, [words.serviceBook(one, female)], 1, false),
-      ...proceedingsEnd(form),
-    ],
-  }
+  return [
+    bodyParagraph(language, words.sanction(one, female, office, kinds), 1),
+    {
+      type: "table",
+      columns: words.columns.map((column, index) => ({
+        ...column,
+        width: columnWidths[index],
+      })),
+      rows: form.rows.map((row, index) =>
+        employeeRow(row, index, language, references)
+      ),
+      spaceBefore: 1,
+    },
+    bodyParagraph(language, [words.serviceBook(one, female)], 1, false),
+  ]
 }

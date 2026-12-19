@@ -10,12 +10,11 @@ import {
 } from "@/lib/doc-blocks"
 import {
   emptyRow,
-  newIncrementOrder,
   type IncrementOrderForm,
   type IncrementRowForm,
 } from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
 import { emptyOfficeForm, emptyOfficerForm } from "@/lib/office-profile"
+import { annualIncrement } from "@/lib/presets/annual-increment"
 
 const profile: OfficeProfile = {
   id: "default",
@@ -76,7 +75,7 @@ function order(
   language: "en" | "ml" = "en"
 ): IncrementOrderForm {
   return {
-    ...newIncrementOrder(profile, language, "2026-06-10"),
+    ...annualIncrement.newForm(profile, language, "2026-06-10"),
     fileNo: "1234",
     rows: [row()],
     ...overrides,
@@ -99,7 +98,7 @@ const cellText = (table: TableBlock, row: number, column: number) =>
 
 describe("the increment order document", () => {
   it("follows the office's own layout from heading to copy to", () => {
-    const model = incrementOrderDocument(order())
+    const model = annualIncrement.toText(order())
     expect(model.blocks.map((block) => block.type)).toEqual([
       "paragraph", // proceedings of
       "paragraph", // office
@@ -136,12 +135,12 @@ describe("the increment order document", () => {
   it("marks an employee's missing designation as the employee's", () => {
     const blank = { en: "", ml: "" }
     const en = find(
-      incrementOrderDocument(order({ rows: [row({ designation: blank })] })),
+      annualIncrement.toText(order({ rows: [row({ designation: blank })] })),
       "table"
     )
     expect(cellText(en, 0, 1)).toContain("[designation]")
     const ml = find(
-      incrementOrderDocument(
+      annualIncrement.toText(
         order({ rows: [row({ designation: blank })] }, "ml")
       ),
       "table"
@@ -150,7 +149,7 @@ describe("the increment order document", () => {
   })
 
   it("fills the employee table with the worked-out figures", () => {
-    const table = find(incrementOrderDocument(order()), "table")
+    const table = find(annualIncrement.toText(order()), "table")
     expect(table.columns).toHaveLength(7)
     expect(cellText(table, 0, 0)).toBe("1")
     expect(cellText(table, 0, 1)).toBe(
@@ -166,7 +165,7 @@ describe("the increment order document", () => {
   })
 
   it("notes postponed and stagnation increments under the name", () => {
-    const model = incrementOrderDocument(
+    const model = annualIncrement.toText(
       order({
         rows: [
           row({ nonQualifyingDays: "40" }),
@@ -188,7 +187,7 @@ describe("the increment order document", () => {
 
   it("uses the clerk's own figures without remarks", () => {
     const table = find(
-      incrementOrderDocument(
+      annualIncrement.toText(
         order({
           rows: [row({ nonQualifyingDays: "40", newPayOverride: "32700" })],
         })
@@ -200,7 +199,7 @@ describe("the increment order document", () => {
   })
 
   it("marks what is still missing", () => {
-    const model = incrementOrderDocument(
+    const model = annualIncrement.toText(
       order({
         office: emptyOfficeForm(),
         officer: emptyOfficerForm(),
@@ -217,7 +216,7 @@ describe("the increment order document", () => {
   })
 
   it("writes the order in Malayalam", () => {
-    const model = incrementOrderDocument(order({}, "ml"))
+    const model = annualIncrement.toText(order({}, "ml"))
     expect(model.language).toBe("ml")
     expect(texts(model).slice(0, 2)).toEqual([
       "പാലക്കാട് ജില്ലാ മെഡിക്കൽ ഓഫീസ് (ആരോഗ്യം)",
@@ -244,7 +243,7 @@ describe("the increment order document", () => {
   })
 
   it("leaves Malayalam text unjustified and writes ordinals in words", () => {
-    const model = incrementOrderDocument(
+    const model = annualIncrement.toText(
       order({ rows: [row({ presentPay: "66800" })] }, "ml")
     )
     const body = model.blocks.filter(
@@ -261,7 +260,7 @@ describe("the increment order document", () => {
 describe("special cases in the order", () => {
   it("notes promotion and cites the order that fixed the pay", () => {
     const basis = "Proceedings No. A1-50/2025 dated 10.05.2025"
-    const model = incrementOrderDocument(
+    const model = annualIncrement.toText(
       order({
         references: ["G.O. one"],
         rows: [
@@ -296,18 +295,18 @@ describe("special cases in the order", () => {
       lastIncrementDate: "2025-05-01",
       basisOrder: "ഉത്തരവ് നം. 50",
     })
-    const ml = incrementOrderDocument(order({ rows: [promoted] }, "ml"))
+    const ml = annualIncrement.toText(order({ rows: [promoted] }, "ml"))
     expect(cellText(find(ml, "table"), 0, 1)).toMatch(
       /\(സൂചന \(2\) പ്രകാരം 01\.05\.2025-ലെ സ്ഥാനക്കയറ്റത്തിന്/
     )
-    const alone = incrementOrderDocument(
+    const alone = annualIncrement.toText(
       order({ references: [], rows: [{ ...promoted, basisOrder: "Order 50" }] })
     )
     expect(cellText(find(alone, "table"), 0, 1)).toMatch(
       /, vide the order read above\)$/
     )
     // No order given: nothing to cite.
-    const none = incrementOrderDocument(
+    const none = annualIncrement.toText(
       order({ rows: [{ ...promoted, basisOrder: "" }] })
     )
     expect(cellText(find(none, "table"), 0, 1)).toMatch(/on 01\.05\.2025\)$/)
@@ -321,7 +320,7 @@ describe("special cases in the order", () => {
       higherGradeDate: "2025-10-15",
       basisOrder: basis,
     })
-    const en = incrementOrderDocument(order({ rows: [graded] }))
+    const en = annualIncrement.toText(order({ rows: [graded] }))
     expect(cellText(find(en, "table"), 0, 1)).toMatch(
       /\(Time Bound Higher Grade from 15\.10\.2025, vide paper 2 read above; increment date unchanged\)$/
     )
@@ -330,7 +329,7 @@ describe("special cases in the order", () => {
       basis
     )
 
-    const ml = incrementOrderDocument(
+    const ml = annualIncrement.toText(
       order({ rows: [{ ...graded, higherGradeOneYear: true }] }, "ml")
     )
     expect(cellText(find(ml, "table"), 0, 1)).toMatch(
@@ -340,7 +339,7 @@ describe("special cases in the order", () => {
 
   it("notes leave on the date of increment, even with own figures", () => {
     const table = find(
-      incrementOrderDocument(
+      annualIncrement.toText(
         order({
           rows: [
             row({ leave: "leave" }),
@@ -355,7 +354,7 @@ describe("special cases in the order", () => {
   })
 
   it("names the part-time category under the scale", () => {
-    const model = incrementOrderDocument(
+    const model = annualIncrement.toText(
       order({ rows: [row({ scaleCode: "PT3", presentPay: "14500" })] }, "ml")
     )
     const table = find(model, "table")
@@ -373,7 +372,7 @@ describe("special cases in the order", () => {
       serviceFrom: "2018-03-15",
       serviceYears: "8",
     })
-    const model = incrementOrderDocument(order({ rows: [additional] }))
+    const model = annualIncrement.toText(order({ rows: [additional] }))
     const table = find(model, "table")
     expect(cellText(table, 0, 1)).toMatch(
       /\(Additional increment on completing 8 years of qualifying service; the date of annual increment is unchanged\)$/
@@ -384,7 +383,7 @@ describe("special cases in the order", () => {
       "qualifying service for drawing the additional increment for years of service"
     )
 
-    const both = incrementOrderDocument(
+    const both = annualIncrement.toText(
       order({ rows: [row(), { ...additional, pen: "654321" }] })
     )
     expect(texts(both).join(" ")).toContain(
@@ -392,7 +391,7 @@ describe("special cases in the order", () => {
     )
 
     const ml = texts(
-      incrementOrderDocument(order({ rows: [additional] }, "ml"))
+      annualIncrement.toText(order({ rows: [additional] }, "ml"))
     )
     expect(ml.join(" ")).toContain("അധിക ഇൻക്രിമെന്റിനുള്ള യോഗ്യതാ സേവനം")
     expect(ml.join(" ")).toContain("പ്രകാരം അധിക ഇൻക്രിമെന്റ് അനുവദിച്ച്")

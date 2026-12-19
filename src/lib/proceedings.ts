@@ -264,7 +264,51 @@ export function keptOnStartOver(form: ProceedingsForm) {
   } satisfies Partial<ProceedingsForm>
 }
 
-const sameLines = (a: string[], b: string[]) =>
+/**
+ * What an order takes to another preset: everything but its subject and
+ * "Read" list, which belong to the preset. "To" goes along only when the
+ * clerk changed it. From a saved order the file number is cleared and the
+ * date is today, since it becomes a new order.
+ */
+export function carriedToPreset(
+  form: ProceedingsForm,
+  defaults: ProceedingsDefaults,
+  fromSaved: boolean,
+  today = todayIso()
+): Partial<ProceedingsForm> {
+  const ownTo = !sameLines(form.to, defaults.to[form.language])
+  return {
+    language: form.language,
+    officeId: form.officeId,
+    office: form.office,
+    officerId: form.officerId,
+    officer: form.officer,
+    officeToProfile: form.officeToProfile,
+    officerToProfile: form.officerToProfile,
+    fileNo: fromSaved ? "" : form.fileNo,
+    fileYear: fromSaved ? today.slice(0, 4) : form.fileYear,
+    orderDate: fromSaved ? today : form.orderDate,
+    ...(ownTo && { to: form.to }),
+    copyTo: form.copyTo,
+  }
+}
+
+/**
+ * `next` with its subject written again by `autoSubject`, while the clerk
+ * has not changed the subject of `previous` by hand.
+ */
+export function followAutoSubject<Form extends ProceedingsForm>(
+  autoSubject: (form: Form) => string
+) {
+  return (previous: Form, next: Form): Form => {
+    const following =
+      next.subject === previous.subject &&
+      previous.subject === autoSubject(previous)
+    return following ? { ...next, subject: autoSubject(next) } : next
+  }
+}
+
+export const sameLines = (a: string[], b: string[]) =>
   a.length === b.length && a.every((line, index) => line === b[index])
 
 /**

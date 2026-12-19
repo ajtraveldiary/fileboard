@@ -23,6 +23,7 @@ import { DocView } from "@/components/doc-view"
 import { ExportMenu } from "@/components/export-menu"
 import { PageHeader } from "@/components/page-header"
 import { OrderPreview } from "@/components/proceedings/order-preview"
+import { PresetField } from "@/components/proceedings/preset-field"
 import { ProceedingsDetails } from "@/components/proceedings/proceedings-details"
 import { Alert, AlertDescription, AlertTitle } from "@/components/reui/alert"
 import { Badge } from "@/components/reui/badge"
@@ -40,8 +41,10 @@ import type { ProceedingsRouteState } from "@/hooks/use-proceedings-source"
 import { saveErrorText } from "@/lib/app-errors"
 import type { DocumentLanguage, OfficeProfile, SavedDocument } from "@/lib/db"
 import type { DocModel } from "@/lib/doc-blocks"
+import { getDocumentType } from "@/lib/document-types"
 import { clearEditedText } from "@/lib/edited-text"
-import type { ProceedingsErrors, ProceedingsForm } from "@/lib/proceedings"
+import type { ProceedingsForm } from "@/lib/proceedings"
+import type { Preset, PresetErrors } from "@/lib/proceedings-preset"
 import { cn } from "@/lib/utils"
 
 /** How a save went: refused for problems, or saved with a notice to show. */
@@ -58,12 +61,10 @@ export interface ProceedingsParts<Form, Errors> {
 
 export interface ProceedingsEditorProps<
   Form extends ProceedingsForm,
-  Errors extends { order: ProceedingsErrors },
+  Errors extends PresetErrors,
 > {
-  /** The id in the address, /documents/<typeId>. */
-  typeId: string
-  /** "Annual increment order"; a new one is "New annual increment order". */
-  title: string
+  /** The preset the order is made with. */
+  preset: Preset<Form, Errors>
   description: string
   initial: Form
   /** The saved order's id; undefined for a new order or a copy. */
@@ -73,29 +74,13 @@ export interface ProceedingsEditorProps<
   /** Whether the order is a copy of a saved one, not saved yet. */
   isCopy?: boolean
   profile: OfficeProfile | null
-  validate: (form: Form) => Errors
-  countErrors: (errors: Errors) => number
   /** Where the problems are marked, under "N things to fix before saving". */
   problemsHint: string
-  /** Saves the order as order `id`, or as a new one. */
-  save: (form: Form, id: string | undefined) => Promise<ProceedingsSaveResult>
-  startOver: (form: Form) => Form
-  switchLanguage: (
-    form: Form,
-    profile: OfficeProfile | null,
-    language: DocumentLanguage
-  ) => Form
-  toText: (form: Form) => DocModel
-  fileName: (form: Form) => string
-  /**
-   * The form after a change, with what follows from it filled in (e.g. a
-   * subject written from the employees). Pass a function that stays the
-   * same from render to render.
-   */
-  follow?: (previous: Form, next: Form) => Form
+  /** Under the subject: how the preset fills it in, if it does. */
+  subjectHint?: string
   /** Alerts of this proceeding, above the form (e.g. what a copy changed). */
   notes?: (form: Form) => ReactNode
-  /** The proceeding's own sections, after the Order section. */
+  /** The preset's own sections, after the Order section. */
   children: (parts: ProceedingsParts<Form, Errors>) => ReactNode
 }
 
@@ -198,6 +183,49 @@ function RebuildDialog({
   )
 }
 
+function PresetDialog({
+  target,
+  current,
+  saved,
+  onCancel,
+  onConfirm,
+}: {
+  /** The preset picked, or undefined while the dialog is closed. */
+  target: string | undefined
+  current: string
+  /** Whether the order is saved (it then stays as it is). */
+  saved: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const title = (id: string | undefined) => getDocumentType(id)?.title ?? ""
+  return (
+    <Dialog
+      open={target !== undefined}
+      onOpenChange={(open) => !open && onCancel()}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Change the preset to {title(target)}?</DialogTitle>
+          <DialogDescription>
+            {saved
+              ? `A new ${title(target)} order starts. This saved order stays as it is.`
+              : `What you filled in for ${title(current)}, the subject and the Read list are cleared.`}{" "}
+            The office, officer, language, To and Copy to stay
+            {saved ? "." : ", and so do the file number and date."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            Keep {title(current)}
+          </Button>
+          <Button onClick={onConfirm}>Change preset</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function SaveButton({
   saving,
   onSave,
@@ -218,35 +246,38 @@ function SaveButton({
 }
 
 /**
- * The screen around a proceeding's form, the same for every proceeding: the
- * buttons (Start over, Download, Edit text, preview, Save), Ctrl+S, the
- * warning before leaving with changes, the alerts, the Order section, the A4
- * preview and what prints. The proceeding adds its own sections.
+ * The proceedings builder's screen, the same for every preset: the buttons
+ * (Start over, Download, Edit text, preview, Save), Ctrl+S, the warning
+ * before leaving with changes, the alerts, the Order section with the Preset
+ * picker, the A4 preview and what prints. The preset adds its own sections.
  */
 export function ProceedingsEditor<
   Form extends ProceedingsForm,
-  Errors extends { order: ProceedingsErrors },
+  Errors extends PresetErrors,
 >({
-  typeId,
-  title,
+  preset,
   description,
   initial,
   documentId,
   edited,
   isCopy = false,
   profile,
-  validate,
-  countErrors,
   problemsHint,
-  save: saveForm,
-  startOver: startOverForm,
-  switchLanguage,
-  toText,
-  fileName,
-  follow,
+  subjectHint,
   notes,
   children,
 }: ProceedingsEditorProps<Form, Errors>) {
+  const {
+    typeId,
+    orderTitle: title,
+    validate,
+    countErrors,
+    startOver: startOverForm,
+    switchLanguage,
+    toText,
+    fileName,
+    follow,
+  } = preset
   const navigate = useNavigate()
   const location = useLocation()
   const [form, setForm] = useState(initial)
@@ -270,6 +301,8 @@ export function ProceedingsEditor<
   const [downloadedJson, setDownloadedJson] = useState("")
   const [askStartOver, setAskStartOver] = useState(false)
   const [askRebuild, setAskRebuild] = useState(false)
+  // The preset picked, while asking before moving to it.
+  const [askPreset, setAskPreset] = useState<string>()
   // Set while moving to the saved order's address, so that is not blocked.
   const leaving = useRef(false)
 
@@ -332,7 +365,7 @@ export function ProceedingsEditor<
     setSaveError(undefined)
     let result: ProceedingsSaveResult
     try {
-      result = await saveForm(form, documentId)
+      result = await preset.save(form, documentId)
     } catch (error) {
       console.error(error)
       setSaveError(saveErrorText(error))
@@ -441,6 +474,28 @@ export function ProceedingsEditor<
     setTried(false)
     setNotice(undefined)
     window.scrollTo({ top: 0 })
+  }
+
+  /**
+   * Moves to preset `id`: a new order of that kind, with this order's office,
+   * officer, number, date, To and Copy to.
+   */
+  function goToPreset(id: string) {
+    setAskPreset(undefined)
+    leaving.current = true
+    navigate(`/documents/${id}`, {
+      // A new order is replaced; a saved one stays in the history.
+      replace: !documentId,
+      state: {
+        startFrom: preset.carry(form, documentId !== undefined || isCopy),
+      } satisfies ProceedingsRouteState,
+    })
+  }
+
+  function choosePreset(id: string) {
+    if (id === typeId) return
+    if (documentId || isCopy || preset.losesOnSwitch(form)) setAskPreset(id)
+    else goToPreset(id)
   }
 
   const shownErrors = tried ? errors : undefined
@@ -567,6 +622,8 @@ export function ProceedingsEditor<
             onLanguageChange={changeLanguage}
             profile={profile}
             errors={shownErrors?.order ?? {}}
+            subjectHint={subjectHint}
+            presetField={<PresetField value={typeId} onChange={choosePreset} />}
           />
           {children({ form, patch, errors: shownErrors })}
         </div>
@@ -597,6 +654,13 @@ export function ProceedingsEditor<
         open={askRebuild}
         onOpenChange={setAskRebuild}
         onConfirm={() => void rebuild()}
+      />
+      <PresetDialog
+        target={askPreset}
+        current={typeId}
+        saved={documentId !== undefined}
+        onCancel={() => setAskPreset(undefined)}
+        onConfirm={() => askPreset && goToPreset(askPreset)}
       />
     </div>
   )

@@ -12,21 +12,17 @@ import {
   emptyRow,
   isAdditional,
   isDueBy,
-  newIncrementOrder,
   notDueUntil,
   pickedEmployee,
   rollRowForward,
   rowFigures,
   rowFromEmployee,
-  saveIncrementOrder,
-  startOverOrder,
-  switchOrderLanguage,
-  toIncrementOrderForm,
   validateOrder,
   validateRow,
   type IncrementOrderForm,
   type IncrementRowForm,
 } from "@/lib/increment-order"
+import { annualIncrement } from "@/lib/presets/annual-increment"
 import {
   isNewOffice,
   isNewOfficer,
@@ -100,7 +96,7 @@ function order(
   overrides: Partial<IncrementOrderForm> = {}
 ): IncrementOrderForm {
   return {
-    ...newIncrementOrder(profile, "en", "2026-06-10"),
+    ...annualIncrement.newForm(profile, "en", "2026-06-10"),
     fileNo: "1234",
     rows: [row()],
     ...overrides,
@@ -183,7 +179,7 @@ describe("the subject", () => {
 
 describe("a new order", () => {
   it("starts from the profile's defaults in the chosen language", () => {
-    const form = newIncrementOrder(profile, "ml", "2026-12-17")
+    const form = annualIncrement.newForm(profile, "ml", "2026-12-17")
     expect(form.officeId).toBe("office-1")
     expect(form.officerId).toBe("officer-1")
     expect(form.fileYear).toBe("2026")
@@ -194,14 +190,14 @@ describe("a new order", () => {
   })
 
   it("switches default text with the language but keeps the clerk's own", () => {
-    const form = newIncrementOrder(profile, "en")
-    const switched = switchOrderLanguage(form, profile, "ml")
+    const form = annualIncrement.newForm(profile, "en")
+    const switched = annualIncrement.switchLanguage(form, profile, "ml")
     expect(switched.subject).toBe(blankSubjectMl)
     expect(switched.references).toEqual([
       "ജീവനക്കാരന്റെ സർവ്വീസ് ബുക്ക്, സ്പാർക്ക് (SPARK) രേഖകൾ.",
     ])
 
-    const edited = switchOrderLanguage(
+    const edited = annualIncrement.switchLanguage(
       { ...form, subject: "Own subject", copyTo: ["Own line"] },
       profile,
       "ml"
@@ -211,7 +207,7 @@ describe("a new order", () => {
   })
 
   it("copies the profile's office and officer into the order", () => {
-    const form = newIncrementOrder(profile, "en")
+    const form = annualIncrement.newForm(profile, "en")
     expect(form.office.name.en).toBe("District Medical Office (Health)")
     expect(form.office.fileNumberPattern).toBe("A1-{no}/{year}/DMO")
     expect(form.officer.designation.en).toBe(
@@ -220,7 +216,7 @@ describe("a new order", () => {
   })
 
   it("starts with an empty office and officer without a profile", () => {
-    const form = newIncrementOrder(null, "en")
+    const form = annualIncrement.newForm(null, "en")
     expect(form.officeId).toBe("")
     expect(form.office.name.en).toBe("")
     expect(form.officerId).toBe("")
@@ -242,7 +238,7 @@ describe("a new order", () => {
   })
 
   it("reads an order saved before it kept its own office from the profile", () => {
-    const form = toIncrementOrderForm(
+    const form = annualIncrement.toForm(
       { officeId: "office-1", officerId: "officer-1", fileNo: "9" },
       profile
     )
@@ -252,7 +248,7 @@ describe("a new order", () => {
   })
 
   it("reads an older saved order with missing fields", () => {
-    const form = toIncrementOrderForm({
+    const form = annualIncrement.toForm({
       fileNo: "9",
       rows: [{ pen: "123456" }],
     })
@@ -341,7 +337,7 @@ describe("validateOrder", () => {
 
   it("needs an office and officer", () => {
     const errors = validateOrder({
-      ...newIncrementOrder(null, "en"),
+      ...annualIncrement.newForm(null, "en"),
       fileNo: "1",
       rows: [row()],
     }).order
@@ -459,7 +455,7 @@ describe("isDueBy", () => {
   })
 })
 
-describe("saveIncrementOrder", () => {
+describe("saving an increment order", () => {
   async function saveProfile() {
     const office = await saveOffice({
       name: profile.offices[0].name,
@@ -478,8 +474,8 @@ describe("saveIncrementOrder", () => {
 
   it("refuses an order with problems and saves nothing", async () => {
     const saved = await saveProfile()
-    const result = await saveIncrementOrder({
-      ...newIncrementOrder(saved, "en"),
+    const result = await annualIncrement.save({
+      ...annualIncrement.newForm(saved, "en"),
       fileNo: "",
     })
     expect(result.ok).toBe(false)
@@ -502,15 +498,17 @@ describe("saveIncrementOrder", () => {
 
     // Typed in, not picked: the PEN links it to the saved employee.
     const typed = row({ pen: "123 456" })
-    const result = await saveIncrementOrder({
-      ...newIncrementOrder(saved, "en", "2026-06-10"),
+    const result = await annualIncrement.save({
+      ...annualIncrement.newForm(saved, "en", "2026-06-10"),
       fileNo: " 1234 ",
       references: ["G.O. one", "  "],
       rows: [typed],
     })
     if (!result.ok) throw new Error(JSON.stringify(result.errors))
 
-    expect(result.updatedEmployees).toBe(1)
+    expect(result.notice).toBe(
+      "Order saved. Details of 1 employee updated in the employee list."
+    )
     expect(result.document.title).toBe(
       "Annual increment A1-1234/2026/DMO · 1 employee"
     )
@@ -525,31 +523,33 @@ describe("saveIncrementOrder", () => {
     expect(updated?.lastIncrementDate).toBe("2026-06-01")
 
     // Saving again changes the same document and nothing else.
-    const again = await saveIncrementOrder(data, result.document.id)
+    const again = await annualIncrement.save(data, result.document.id)
     expect(again.ok && again.document.id).toBe(result.document.id)
-    expect(again.ok && again.updatedEmployees).toBe(0)
+    expect(again.ok && again.notice).toBe("Order saved.")
     expect(await db.documents.count()).toBe(1)
   })
 
   it("adds a typed-in employee to the list only when ticked", async () => {
     const saved = await saveProfile()
-    const base = newIncrementOrder(saved, "en", "2026-06-10")
+    const base = annualIncrement.newForm(saved, "en", "2026-06-10")
 
-    const unticked = await saveIncrementOrder({
+    const unticked = await annualIncrement.save({
       ...base,
       fileNo: "1",
       rows: [row()],
     })
-    expect(unticked.ok && unticked.addedEmployees).toBe(0)
+    expect(unticked.ok && unticked.notice).toBe("Order saved.")
     expect(await db.employees.count()).toBe(0)
 
-    const ticked = await saveIncrementOrder({
+    const ticked = await annualIncrement.save({
       ...base,
       fileNo: "2",
       rows: [row({ addToList: true })],
     })
     if (!ticked.ok) throw new Error(JSON.stringify(ticked.errors))
-    expect(ticked.addedEmployees).toBe(1)
+    expect(ticked.notice).toBe(
+      "Order saved. 1 employee added to the employee list."
+    )
     const [added] = await db.employees.toArray()
     expect(added.pen).toBe("123456")
     expect(added.name.en).toBe("Anitha K. R.")
@@ -564,7 +564,7 @@ describe("saveIncrementOrder", () => {
   it("adds a typed office and officer to the profile only when ticked", async () => {
     const saved = await saveProfile()
     const typed: IncrementOrderForm = {
-      ...newIncrementOrder(saved, "en", "2026-06-10"),
+      ...annualIncrement.newForm(saved, "en", "2026-06-10"),
       officeId: "",
       office: {
         name: { en: " Taluk Hospital ", ml: "" },
@@ -583,17 +583,17 @@ describe("saveIncrementOrder", () => {
     expect(isNewOffice(typed, saved)).toBe(true)
     expect(isNewOfficer(typed, saved)).toBe(true)
 
-    const unticked = await saveIncrementOrder(typed)
-    expect(unticked.ok && unticked.addedToProfile).toBe(0)
+    const unticked = await annualIncrement.save(typed)
+    expect(unticked.ok && unticked.notice).toBe("Order saved.")
     expect((await getOfficeProfile())?.offices).toHaveLength(1)
 
-    const ticked = await saveIncrementOrder({
+    const ticked = await annualIncrement.save({
       ...typed,
       officeToProfile: true,
       officerToProfile: true,
     })
     if (!ticked.ok) throw new Error(JSON.stringify(ticked.errors))
-    expect(ticked.addedToProfile).toBe(2)
+    expect(ticked.notice).toBe("Order saved. Office profile updated.")
     const after = (await getOfficeProfile())!
     expect(after.offices.map((office) => office.name.en)).toEqual([
       "District Medical Office (Health)",
@@ -726,7 +726,7 @@ describe("picking and starting over", () => {
       copyTo: ["Own line"],
       language: "ml",
     })
-    const next = startOverOrder(form, "2026-07-01")
+    const next = annualIncrement.startOver(form, "2026-07-01")
     expect(next.rows).toEqual([])
     expect(next.fileNo).toBe("")
     expect(next.orderDate).toBe("2026-07-01")

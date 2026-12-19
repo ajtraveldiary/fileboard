@@ -269,8 +269,33 @@ Built in small steps, like Phase 2.
   order uses both
 - Nothing changes on screen
 
+### 3.4 Proceedings builder with presets (done)
+- One Proceedings builder for every proceeding. A Preset picker at the top
+  of the Order section: Annual Increment, General, and Leave Sanction, EL
+  Surrender and Probation Declaration shown as coming soon
+- Picking another preset changes only the content (subject, Read, the
+  preset's own sections, the body); the office, officer, language, file
+  number, date, To and Copy to stay. It asks first when something would be
+  lost; from a saved order it starts a new order and the saved one stays
+- `src/lib/proceedings-preset.ts`: a preset gives its defaults, own fields,
+  checks, body text and extras (subject written from the form, copy, what
+  saving writes back); `definePreset` does new, read back, Start over,
+  language, switching presets, the text around the body, file name, saving
+  and the Saved documents entry. Presets live in `src/lib/presets/`
+- Screen side: `components/proceedings/proceedings-builder.tsx` and a
+  `PresetScreen` per preset (its sections, copy note, hints), listed in
+  `components/proceedings/presets.tsx`
+- New General preset: the clerk types the subject, Read and body (each
+  line a paragraph)
+- Sidebar and home: "Proceedings Builder" (opens on the preset used last,
+  General at first) plus a shortcut per finished preset
+- Adding a proceeding = one preset in `lib/presets/`, its screen, its line
+  in `documents/registry.ts` and `presets.tsx`, `available` in
+  `document-types.ts`
+
 ### Next steps
-- 3.4 Document catalogue page: search and category chips on the home page
+- 3.5 Document catalogue page: search and category chips on the home page
+- Phase 4.1: Leave Sanction as the next preset
 
 ### Original outline
 - Turn what we learned into a clean "document definition" kit

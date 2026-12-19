@@ -1,13 +1,18 @@
 /**
- * Every kind of document the app can make. A new document adds its
- * definition here, its form page in `document-page.tsx`, and sets
- * `available` in `document-types.ts`.
+ * Every kind of document the app can make. Each proceeding is a preset of
+ * the proceedings builder (`proceedings-preset.ts`): a new one adds its
+ * preset here and to `presetPages` in `components/proceedings/presets.tsx`,
+ * and sets `available` in `document-types.ts`.
  */
 
-import { annualIncrement } from "@/lib/documents/annual-increment"
 import type { DocumentKind } from "@/lib/documents/definition"
+import { annualIncrement } from "@/lib/presets/annual-increment"
+import { generalProceeding } from "@/lib/presets/general"
 
-export const documentKinds: DocumentKind[] = [annualIncrement]
+export const documentKinds: DocumentKind[] = [
+  annualIncrement.kind,
+  generalProceeding.kind,
+]
 
 /** The kind of document `typeId` names, or undefined when there is none. */
 export function getDocumentKind(typeId: string | undefined) {

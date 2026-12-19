@@ -6,8 +6,8 @@ import { docExtensions } from "@/components/text-editor/doc-extensions"
 import type { OfficeProfile } from "@/lib/db"
 import { countMissing, missing, type DocModel } from "@/lib/doc-blocks"
 import { fromEditorContent, toEditorContent } from "@/lib/doc-editor-content"
-import { emptyRow, newIncrementOrder } from "@/lib/increment-order"
-import { incrementOrderDocument } from "@/lib/increment-order-document"
+import { emptyRow } from "@/lib/increment-order"
+import { annualIncrement } from "@/lib/presets/annual-increment"
 
 const schema = getSchema(docExtensions)
 
@@ -119,9 +119,9 @@ describe("editor content", () => {
   it.each(["en", "ml"] as const)(
     "keeps the text and gaps of a %s increment order",
     (language) => {
-      const form = { ...newIncrementOrder(profile), language }
+      const form = { ...annualIncrement.newForm(profile), language }
       form.rows = [{ ...emptyRow(), pen: "123456" }]
-      const model = incrementOrderDocument(form)
+      const model = annualIncrement.toText(form)
       const back = throughEditor(model)
 
       expect(back.blocks.map((block) => block.type)).toEqual(

@@ -1,10 +1,9 @@
 import { Hammer } from "lucide-react"
-import type { ComponentType } from "react"
-import { Link, useParams } from "react-router"
+import { Link, Navigate, useParams } from "react-router"
 
-import { IncrementOrderPage } from "@/components/increment-order/increment-order-page"
 import { NotFoundPage } from "@/components/pages/not-found-page"
 import { PageHeader } from "@/components/page-header"
+import { presetPages } from "@/components/proceedings/presets"
 import { buttonVariants } from "@/components/ui/button"
 import { IconTile } from "@/components/reui/icon-tile"
 import {
@@ -15,24 +14,28 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { getDocumentType } from "@/lib/document-types"
-import { incrementOrderType } from "@/lib/increment-order"
+import { getDocumentType, proceedingsBuilderId } from "@/lib/document-types"
+import { lastPreset } from "@/lib/last-preset"
 
 /**
- * The form page of each kind of document, by type id. A document listed in
- * `documents/registry.ts` adds its page here.
+ * The form page of each kind of document, by type id. Every proceeding is
+ * a preset of the proceedings builder (`proceedings/presets.tsx`); forms and
+ * certificates add their pages here.
  */
-const formPages: Record<string, ComponentType> = {
-  [incrementOrderType]: IncrementOrderPage,
-}
+const formPages = { ...presetPages }
 
 export function DocumentPage() {
-  const { typeId } = useParams()
+  const { typeId, documentId } = useParams()
   const type = getDocumentType(typeId)
 
   if (!type?.available) return <NotFoundPage />
+  // The builder itself opens on the preset used last.
+  if (type.id === proceedingsBuilderId && !documentId) {
+    return <Navigate to={`/documents/${lastPreset()}`} replace />
+  }
   const FormPage = formPages[type.id]
-  if (FormPage) return <FormPage />
+  // Keyed by type: each preset starts its own order.
+  if (FormPage) return <FormPage key={type.id} />
 
   return (
     <div className="mx-auto max-w-5xl">

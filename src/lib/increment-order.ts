@@ -1,7 +1,8 @@
 /**
  * Annual increment proceedings: what the order form collects, the figures
- * worked out for each employee, the checks before saving, and saving the
- * order with the employee details it collected written back to the list.
+ * worked out for each employee, the checks before saving, and the employee
+ * details the order writes back to the list when saved. The order itself is
+ * a preset of the proceedings builder (`presets/annual-increment.ts`).
  */
 
 import {
@@ -11,13 +12,7 @@ import {
   lastOfMonth,
   todayIso,
 } from "@/lib/dates"
-import {
-  db,
-  type DocumentLanguage,
-  type Employee,
-  type OfficeProfile,
-  type SavedDocument,
-} from "@/lib/db"
+import { db, type DocumentLanguage, type Employee } from "@/lib/db"
 import {
   documentEmployee,
   emptyDocumentEmployee,
@@ -41,17 +36,9 @@ import {
 import { lettersMl } from "@/lib/malayalam"
 import { getScale } from "@/lib/pay-scales"
 import {
-  keepProceedings,
-  keptOnStartOver,
-  newProceedings,
-  orderFileNumber,
-  putProceedings,
-  savedOfficeAndOfficer,
-  suggestedTo,
-  switchLanguage,
+  followAutoSubject,
   trimText,
   validateProceedings,
-  type ProceedingsDefaults,
   type ProceedingsField,
   type ProceedingsForm,
 } from "@/lib/proceedings"
@@ -302,15 +289,7 @@ export function incrementSubject(form: IncrementOrderForm) {
  * `next` with its subject written again from the office and employees,
  * while the clerk has not changed the subject of `previous` by hand.
  */
-export function followSubject(
-  previous: IncrementOrderForm,
-  next: IncrementOrderForm
-): IncrementOrderForm {
-  const following =
-    next.subject === previous.subject &&
-    previous.subject === incrementSubject(previous)
-  return following ? { ...next, subject: incrementSubject(next) } : next
-}
+export const followSubject = followAutoSubject(incrementSubject)
 
 /** The first line of the "Read" list: the employee's own records. */
 export function defaultReferences(language: DocumentLanguage) {
@@ -319,76 +298,6 @@ export function defaultReferences(language: DocumentLanguage) {
       ? "ജീവനക്കാരന്റെ സർവ്വീസ് ബുക്ക്, സ്പാർക്ക് (SPARK) രേഖകൾ."
       : "Service Book of the incumbent and SPARK records.",
   ]
-}
-
-const defaults: ProceedingsDefaults = {
-  // Written again from the office and employees by `incrementSubject`.
-  subject: { en: "", ml: "" },
-  references: { en: defaultReferences("en"), ml: defaultReferences("ml") },
-  to: { en: [suggestedTo[0].en], ml: [suggestedTo[0].ml] },
-}
-
-/** `form` with the subject written from its office and employees. */
-function withSubject(form: IncrementOrderForm): IncrementOrderForm {
-  return { ...form, subject: incrementSubject(form) }
-}
-
-/**
- * A new order after "Start over": blank, but with the office, the officer,
- * the language and the "Copy to" lines of `form`, which stay the same from
- * order to order.
- */
-export function startOverOrder(
-  form: IncrementOrderForm,
-  today = todayIso()
-): IncrementOrderForm {
-  return withSubject({
-    ...newIncrementOrder(null, form.language, today),
-    ...keptOnStartOver(form),
-  })
-}
-
-export function newIncrementOrder(
-  profile: OfficeProfile | null,
-  language: DocumentLanguage = "en",
-  today = todayIso()
-): IncrementOrderForm {
-  return withSubject({
-    ...newProceedings(profile, defaults, language, today),
-    rows: [],
-  })
-}
-
-/**
- * Switches the order's language. The subject, "Read" and "Copy to" lists
- * follow along while they are still the defaults; text the clerk changed
- * is kept.
- */
-export function switchOrderLanguage(
-  form: IncrementOrderForm,
-  profile: OfficeProfile | null,
-  language: DocumentLanguage
-) {
-  const next = switchLanguage(form, profile, language, defaults)
-  return form.subject === incrementSubject(form) ? withSubject(next) : next
-}
-
-/**
- * A saved order's form, with anything missing filled from the defaults.
- * Orders saved before they kept their own office and officer get them from
- * `profile`, by the ids they saved.
- */
-export function toIncrementOrderForm(
-  data: unknown,
-  profile: OfficeProfile | null = null
-): IncrementOrderForm {
-  const saved = (data ?? {}) as Partial<IncrementOrderForm>
-  return {
-    ...newIncrementOrder(null, saved.language ?? "en"),
-    ...saved,
-    ...savedOfficeAndOfficer(saved, profile),
-    rows: (saved.rows ?? []).map((row) => ({ ...emptyRow(), ...row })),
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -973,78 +882,54 @@ function newEmployee(row: IncrementRowForm, now: number): Employee {
   return employeeUpdate(employee, row, now) ?? employee
 }
 
-export type SaveOrderResult =
-  | {
-      ok: true
-      document: SavedDocument
-      /** Saved employees whose details the order changed. */
-      updatedEmployees: number
-      /** Typed-in employees added to the employee list. */
-      addedEmployees: number
-      /** Typed office and officer added to the office profile (0 to 2). */
-      addedToProfile: number
-    }
-  | { ok: false; errors: OrderErrors }
+const employeesText = (count: number) =>
+  count === 1 ? "1 employee" : `${count} employees`
 
 /**
- * Saves a new order, or updates order `id`, and writes the employee details
- * it collected back to the employee list. A typed-in row whose PEN is saved
- * is linked to that employee; one that is not is added to the list only when
- * ticked, and so are a typed office and officer to the office profile.
- * Refuses an order with problems.
+ * The rows as the order saves them, with the employee details they
+ * collected written back to the employee list. A typed-in row whose PEN is
+ * saved is linked to that employee; one that is not is added to the list
+ * only when ticked. Runs inside the save's transaction, which must include
+ * `db.employees`.
  */
-export async function saveIncrementOrder(
+export async function keepIncrementRows(
   input: IncrementOrderForm,
-  id?: string
-): Promise<SaveOrderResult> {
-  const tables = [db.employees, db.documents, db.officeProfile]
-  return db.transaction("rw", tables, async () => {
-    const errors = validateOrder(input)
-    if (countErrors(errors) > 0) return { ok: false, errors }
-
-    const now = Date.now()
-    const rows: IncrementRowForm[] = []
-    let updatedEmployees = 0
-    let addedEmployees = 0
-    for (const row of input.rows.map(cleanRow)) {
-      const employee = row.employeeId
-        ? await db.employees.get(row.employeeId)
-        : await db.employees.where("pen").equals(row.pen).first()
-      if (!employee && row.addToList) {
-        const added = newEmployee(row, now)
-        await db.employees.add(added)
-        addedEmployees++
-        rows.push({ ...row, employeeId: added.id, addToList: false })
-        continue
-      }
-      rows.push({
-        ...row,
-        employeeId: employee?.id ?? "",
-        addToList: false,
-      })
-      const update = employee && employeeUpdate(employee, row, now)
-      if (update) {
-        await db.employees.put(update)
-        updatedEmployees++
-      }
+  now: number
+): Promise<{ content: { rows: IncrementRowForm[] }; notices: string[] }> {
+  const rows: IncrementRowForm[] = []
+  let updatedEmployees = 0
+  let addedEmployees = 0
+  for (const row of input.rows.map(cleanRow)) {
+    const employee = row.employeeId
+      ? await db.employees.get(row.employeeId)
+      : await db.employees.where("pen").equals(row.pen).first()
+    if (!employee && row.addToList) {
+      const added = newEmployee(row, now)
+      await db.employees.add(added)
+      addedEmployees++
+      rows.push({ ...row, employeeId: added.id, addToList: false })
+      continue
     }
+    rows.push({
+      ...row,
+      employeeId: employee?.id ?? "",
+      addToList: false,
+    })
+    const update = employee && employeeUpdate(employee, row, now)
+    if (update) {
+      await db.employees.put(update)
+      updatedEmployees++
+    }
+  }
 
-    const { fields, addedToProfile } = await keepProceedings(input)
-    const form: IncrementOrderForm = { ...fields, rows }
-    const count = rows.length
-    const document = await putProceedings(
-      incrementOrderType,
-      `Annual increment ${orderFileNumber(form)} · ${count} employee${count === 1 ? "" : "s"}`,
-      form,
-      id,
-      now
+  const notices: string[] = []
+  if (updatedEmployees > 0) {
+    notices.push(
+      `Details of ${employeesText(updatedEmployees)} updated in the employee list.`
     )
-    return {
-      ok: true,
-      document,
-      updatedEmployees,
-      addedEmployees,
-      addedToProfile,
-    }
-  })
+  }
+  if (addedEmployees > 0) {
+    notices.push(`${employeesText(addedEmployees)} added to the employee list.`)
+  }
+  return { content: { rows }, notices }
 }
