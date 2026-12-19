@@ -6,51 +6,59 @@ import { HomePage } from "@/components/pages/home-page"
 import { RouteError } from "@/components/pages/route-error"
 import { PageSkeleton } from "@/components/skeletons"
 import { getDocumentType } from "@/lib/document-types"
+import { loadPage } from "@/lib/load-page"
 
 // The home page ships with the app. Every other page downloads the first
 // time it is opened, so the first visit loads only what the home page needs.
+// A download that stalls fails after 15 seconds instead of loading forever.
 const DocumentPage = lazy(() =>
-  import("@/components/pages/document-page").then((m) => ({
+  loadPage(() => import("@/components/pages/document-page")).then((m) => ({
     default: m.DocumentPage,
   }))
 )
 const EditDocumentPage = lazy(() =>
-  import("@/components/pages/edit-document-page").then((m) => ({
+  loadPage(() => import("@/components/pages/edit-document-page")).then((m) => ({
     default: m.EditDocumentPage,
   }))
 )
 const EmployeesPage = lazy(() =>
-  import("@/components/pages/employees-page").then((m) => ({
+  loadPage(() => import("@/components/pages/employees-page")).then((m) => ({
     default: m.EmployeesPage,
   }))
 )
 const NotFoundPage = lazy(() =>
-  import("@/components/pages/not-found-page").then((m) => ({
+  loadPage(() => import("@/components/pages/not-found-page")).then((m) => ({
     default: m.NotFoundPage,
   }))
 )
 const OfficeProfilePage = lazy(() =>
-  import("@/components/pages/office-profile-page").then((m) => ({
-    default: m.OfficeProfilePage,
-  }))
+  loadPage(() => import("@/components/pages/office-profile-page")).then(
+    (m) => ({
+      default: m.OfficeProfilePage,
+    })
+  )
 )
 const PayCalculatorPage = lazy(() =>
-  import("@/components/pages/pay-calculator-page").then((m) => ({
-    default: m.PayCalculatorPage,
-  }))
+  loadPage(() => import("@/components/pages/pay-calculator-page")).then(
+    (m) => ({
+      default: m.PayCalculatorPage,
+    })
+  )
 )
 const PrintCheckPage = lazy(() =>
-  import("@/components/pages/print-check-page").then((m) => ({
+  loadPage(() => import("@/components/pages/print-check-page")).then((m) => ({
     default: m.PrintCheckPage,
   }))
 )
 const SavedDocumentsPage = lazy(() =>
-  import("@/components/pages/saved-documents-page").then((m) => ({
-    default: m.SavedDocumentsPage,
-  }))
+  loadPage(() => import("@/components/pages/saved-documents-page")).then(
+    (m) => ({
+      default: m.SavedDocumentsPage,
+    })
+  )
 )
 const SettingsPage = lazy(() =>
-  import("@/components/pages/settings-page").then((m) => ({
+  loadPage(() => import("@/components/pages/settings-page")).then((m) => ({
     default: m.SettingsPage,
   }))
 )
