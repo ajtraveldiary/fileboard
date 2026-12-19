@@ -313,8 +313,8 @@ Built in small steps, like Phase 2.
   "Order No.") or "Blank 1" in the clerk's own statements (any run of 4+
   dots). What is typed prints in its place; an empty blank prints as a
   dotted line, highlighted in the preview and counted as a gap
-- Next steps of the certificate: signature and seal images; a saved
-  "My statements" library (opt-in)
+- Next step of the certificate: a saved "My statements" library (opt-in).
+  No signature or seal images: decided against
 
 ### Next steps
 - 3.6 Document catalogue page: search and category chips on the home page
